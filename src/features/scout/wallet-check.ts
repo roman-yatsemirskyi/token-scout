@@ -22,16 +22,18 @@ type ParsedAccount = {
 }
 
 // Real holdings live on mainnet; CoinGecko has no data for devnet test tokens.
+// A failed RPC call is an error, never "no tokens": an empty wallet and an offline phone must look different.
 export async function getHoldings(owner: Address): Promise<Holding[]> {
   const results = await Promise.all(
     [TOKEN_PROGRAM, TOKEN_2022_PROGRAM].map((programId) =>
       mainnetRpc
         .getTokenAccountsByOwner(owner, { programId }, { encoding: 'jsonParsed' })
         .send()
-        .then((r) => r.value as unknown as ParsedAccount[])
-        .catch(() => [] as ParsedAccount[]),
+        .then((r) => r.value as unknown as ParsedAccount[]),
     ),
-  )
+  ).catch(() => {
+    throw new Error('Could not read this wallet from Solana right now. Check your connection and try again.')
+  })
   const byMint = new Map<string, number>()
   for (const acc of results.flat()) {
     const info = acc.account.data.parsed?.info
@@ -41,9 +43,13 @@ export async function getHoldings(owner: Address): Promise<Holding[]> {
   return [...byMint.entries()].map(([mint, amount]) => ({ amount, mint }))
 }
 
+export const MAX_CHECKED = 20
+
+export type WalletCheck = { items: CheckedHolding[]; total: number }
+
 export async function checkHoldings(holdings: Holding[]): Promise<CheckedHolding[]> {
   if (!holdings.length) return []
-  const list = holdings.slice(0, 20)
+  const list = holdings.slice(0, MAX_CHECKED)
   // Up to 20 tokens in one call: give the proxy more time than a single report.
   const { body, status } = await scoutGet(`/api/portfolio?addresses=${list.map((h) => h.mint).join(',')}`, 45_000)
   if (status < 200 || status >= 300 || !body?.reports) throw serverError(status, body)
@@ -63,7 +69,10 @@ export async function checkHoldings(holdings: Holding[]): Promise<CheckedHolding
 export function useWalletCheck(owner: Address | undefined, enabled: boolean) {
   return useQuery({
     enabled: !!owner && enabled,
-    queryFn: async () => checkHoldings(await getHoldings(owner!)),
+    queryFn: async (): Promise<WalletCheck> => {
+      const holdings = await getHoldings(owner!)
+      return { items: await checkHoldings(holdings), total: holdings.length }
+    },
     queryKey: ['scout-wallet-check', owner],
     staleTime: 60_000,
   })

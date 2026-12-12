@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { ActivityIndicator, Pressable, Share, Text, View } from 'react-native'
 
 import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
+import { mainnetRpc } from '@/features/wallet/data-access/mainnet-rpc'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
@@ -29,13 +30,19 @@ export function ScoutFeatureWalletCheck() {
   const owner = other ?? mine
   const check = useWalletCheck(owner, run)
 
-  function checkOther() {
+  async function checkOther() {
     const v = otherText.trim()
     if (!isAddress(v)) {
       setOtherError('That does not look like a Solana wallet address.')
       return
     }
     setOtherError(null)
+    // A token address is not a wallet: its "holdings" are spam airdrops sent to the mint itself.
+    const kind = await accountKind(v)
+    if (kind === 'mint') {
+      setOtherError('That is a token address, not a wallet. Paste it in the token field at the top of Scout.')
+      return
+    }
     setOther(v)
     setRun(true)
   }
@@ -69,12 +76,18 @@ export function ScoutFeatureWalletCheck() {
                 Try again
               </Button>
             </View>
-          ) : !check.data?.length ? (
+          ) : !check.data?.items.length ? (
             <Text className="py-2 text-neutral-500">No tokens with a balance in this wallet on mainnet.</Text>
           ) : (
             <View className="gap-1">
-              <RiskSummary data={check.data} format={money.format} owner={owner} self={!other} />
-              {check.data.map((h) => (
+              <RiskSummary
+                data={check.data.items}
+                format={money.format}
+                owner={owner}
+                self={!other}
+                total={check.data.total}
+              />
+              {check.data.items.map((h) => (
                 <Pressable
                   accessibilityRole="button"
                   className="flex-row items-center gap-3 py-2"
@@ -104,7 +117,7 @@ export function ScoutFeatureWalletCheck() {
           )}
         </>
       )}
-      {check.data?.length ? (
+      {check.data?.items.length ? (
         <Text className="pt-2 text-xs text-neutral-500">Token data and prices: CoinGecko API</Text>
       ) : null}
       <View className="gap-2 pt-4">
@@ -152,11 +165,13 @@ function RiskSummary({
   format,
   owner,
   self,
+  total: held,
 }: {
   data: CheckedHolding[]
   format: (usd: number | null | undefined) => string
   owner: string
   self: boolean
+  total: number
 }) {
   const danger = data.filter((h) => h.verdict?.level === 'danger')
   const atRisk = danger.reduce((sum, h) => sum + (h.valueUsd ?? 0), 0)
@@ -167,7 +182,9 @@ function RiskSummary({
   const message = bad
     ? `Token Scout checked ${whose}: ${danger.length} of ${data.length} ${data.length === 1 ? 'token is' : 'tokens are'} high-risk — ${format(atRisk)} at risk (${danger
         .slice(0, 3)
-        .map((h) => (h.report?.token.symbol ? `$${h.report.token.symbol}` : ellipsify(h.mint, 4)))
+        .map((h) =>
+          h.report?.token.symbol ? `$${h.report.token.symbol} (${ellipsify(h.mint, 4)})` : ellipsify(h.mint, 4),
+        )
         .join(', ')}). Check yours before you ape. Data: CoinGecko API.`
     : `Token Scout checked ${whose}: no high-risk tokens among ${data.length} ${data.length === 1 ? 'token' : 'tokens'}. Check yours before you ape. Data: CoinGecko API.`
   return (
@@ -188,6 +205,9 @@ function RiskSummary({
           ? `in ${danger.length} high-risk ${danger.length === 1 ? 'token' : 'tokens'} (of ${data.length}) · ${format(total)} checked`
           : `${data.length} ${data.length === 1 ? 'token' : 'tokens'} · ${format(total)} checked`}
       </Text>
+      {held > data.length ? (
+        <Text className="text-xs text-neutral-500">{`Checked the first ${data.length} of ${held} tokens in this wallet.`}</Text>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         className="mt-2 flex-row items-center gap-1 self-start"
@@ -217,4 +237,15 @@ function SeekerBadge({ owner }: { owner: NonNullable<ReturnType<typeof useMobile
       </Text>
     </View>
   )
+}
+
+// 'mint' = a token address (not a wallet). 'unknown' = the RPC did not answer: let the wallet check try anyway.
+async function accountKind(address: Address): Promise<'mint' | 'other' | 'unknown'> {
+  try {
+    const r = await mainnetRpc.getAccountInfo(address, { encoding: 'jsonParsed' }).send()
+    const data = r.value?.data as unknown as { parsed?: { type?: string } } | undefined
+    return data && !Array.isArray(data) && data.parsed?.type === 'mint' ? 'mint' : 'other'
+  } catch {
+    return 'unknown'
+  }
 }

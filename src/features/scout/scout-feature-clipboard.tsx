@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useRef, useState } from 'react'
 import { AppState, Pressable, Text, View } from 'react-native'
+import { createMMKV } from 'react-native-mmkv'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
@@ -10,8 +11,29 @@ import { extractAddress } from './api'
 
 // Copied a token address in Telegram, X or a DEX? Coming back to Token Scout offers to check it in one tap.
 // The clipboard is read only on this device, only while Scout is open, and nothing is sent until you tap "Check".
-// Each address is offered once: after "Check" or "x" it is not offered again.
-const offered = new Set<string>()
+// Each address is offered once: after "Check" or "x" it is not offered again, even after a restart
+// (the last 50 offered addresses are remembered on this device only).
+const storage = createMMKV({ id: 'token-scout-clipboard' })
+const KEY = 'offered.v1'
+const offered = new Set<string>(loadOffered())
+
+function loadOffered(): string[] {
+  try {
+    const raw = storage.getString(KEY)
+    return raw ? (JSON.parse(raw) as string[]) : []
+  } catch {
+    return []
+  }
+}
+
+function rememberOffered(address: string) {
+  offered.add(address)
+  try {
+    storage.set(KEY, JSON.stringify([...offered].slice(-50)))
+  } catch {
+    // storage unavailable: still not offered again in this session
+  }
+}
 
 export function ScoutFeatureClipboard({ onOpen }: { onOpen: (address: string) => void }) {
   const { tintColor } = useTheme()
@@ -66,7 +88,7 @@ export function ScoutFeatureClipboard({ onOpen }: { onOpen: (address: string) =>
   if (!address) return null
 
   function done() {
-    if (address) offered.add(address)
+    if (address) rememberOffered(address)
     setAddress(null)
   }
 
