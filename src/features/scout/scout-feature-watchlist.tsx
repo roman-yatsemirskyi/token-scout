@@ -3,16 +3,17 @@ import { useStore } from '@nanostores/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native'
+import { useState } from 'react'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 
 import { applyCheckResult } from '@/features/alerts/alerts'
 
-import { fetchReport } from './api'
+import { fetchReport, friendlyError, NO_INTERNET } from './api'
 import { useMoney } from './currency'
 import { assess, type Level } from './risk'
 import { timeAgo } from './scout-feature-radar'
-import { LEVEL_COLOR } from './scout-ui'
+import { LEVEL_COLOR, ScoutUiTokenAvatar, secondName } from './scout-ui'
+import { useNow } from './use-now'
 import { toggleWatch, watchlist, type WatchItem } from './watchlist-store'
 
 const PARALLEL = 3
@@ -24,32 +25,23 @@ function levelOf(label: string | null): Level {
   return 'unknown'
 }
 
-// Re-renders every 30 s so "checked 2 min ago" stays current.
-function useNow(ms = 30_000) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(id)
-  }, [ms])
-  return now
-}
-
 export function ScoutFeatureWatchlist({ onOpen }: { onOpen: (address: string) => void }) {
   const list = useStore(watchlist)
   const money = useMoney()
   const queryClient = useQueryClient()
   const now = useNow()
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
-  const [failed, setFailed] = useState(0)
+  const [failed, setFailed] = useState<{ count: number; offline: boolean; total: number } | null>(null)
 
   async function recheckAll() {
     const addresses = watchlist.get().map((w) => w.address)
     if (!addresses.length) return
-    setFailed(0)
+    setFailed(null)
     setProgress({ done: 0, total: addresses.length })
     let next = 0
     let done = 0
     let errors = 0
+    let offline = false
     const worker = async () => {
       while (next < addresses.length) {
         const address = addresses[next++]
@@ -59,8 +51,9 @@ export function ScoutFeatureWatchlist({ onOpen }: { onOpen: (address: string) =>
           const v = assess(report, new Date(), money.format)
           // Same comparison as the background task: alerts on a drop of >= 10 or a worse rating.
           await applyCheckResult(address, v)
-        } catch {
+        } catch (error) {
           errors++
+          if (friendlyError(error) === NO_INTERNET) offline = true
         }
         done++
         setProgress({ done, total: addresses.length })
@@ -69,7 +62,7 @@ export function ScoutFeatureWatchlist({ onOpen }: { onOpen: (address: string) =>
     try {
       await Promise.all(Array.from({ length: Math.min(PARALLEL, addresses.length) }, worker))
     } finally {
-      setFailed(errors)
+      setFailed(errors ? { count: errors, offline, total: addresses.length } : null)
       setProgress(null)
     }
   }
@@ -104,7 +97,9 @@ export function ScoutFeatureWatchlist({ onOpen }: { onOpen: (address: string) =>
           {progress ? <ActivityIndicator /> : null}
           {failed ? (
             <Text className="text-center text-xs text-red-600">
-              {failed} of {list.length} could not be checked. Try again in a minute.
+              {failed.offline
+                ? `${failed.count} of ${failed.total} could not be checked: no internet connection.`
+                : `${failed.count} of ${failed.total} could not be checked. Try again in a minute.`}
             </Text>
           ) : null}
         </>
@@ -125,15 +120,13 @@ function WatchRow({ item, now, onOpen }: { item: WatchItem; now: number; onOpen:
   return (
     <Pressable accessibilityRole="button" onPress={onOpen}>
       <Card className="flex-row items-center gap-3 p-3">
-        {item.image ? (
-          <Image className="h-9 w-9 rounded-full bg-neutral-200 dark:bg-neutral-800" source={{ uri: item.image }} />
-        ) : (
-          <Ionicons color={color} name="shield-checkmark" size={26} />
-        )}
+        <ScoutUiTokenAvatar image={item.image} seed={item.address} size={36} symbol={item.symbol} />
         <View className="flex-1">
           <Text className="font-semibold text-neutral-900 dark:text-white" numberOfLines={1}>
             {item.symbol ?? 'Unknown'}
-            {item.name ? <Text className="text-sm font-normal text-neutral-500"> {item.name}</Text> : null}
+            {secondName(item.symbol, item.name) ? (
+              <Text className="text-sm font-normal text-neutral-500"> {item.name}</Text>
+            ) : null}
           </Text>
           <Text className="text-xs text-neutral-500" numberOfLines={1}>
             {item.lastLabel ?? 'Not checked yet'} · {item.checkedAt ? timeAgo(item.checkedAt, now) : 'never checked'}

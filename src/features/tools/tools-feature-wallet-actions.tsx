@@ -28,7 +28,7 @@ export function ToolsFeatureWalletActions() {
         </>
       ) : (
         <WalletUiConnectButton connect={connect} size="lg">
-          Connect Wallet
+          Connect wallet
         </WalletUiConnectButton>
       )}
     </ShellUiPage>

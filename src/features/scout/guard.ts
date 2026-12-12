@@ -20,5 +20,8 @@ export async function confirmOwner(action: string): Promise<GuardResult> {
     promptMessage: `Confirm it's you: ${action}`,
   })
   if (r.success) return { ok: true, method: 'biometric' }
-  return { ok: false, reason: r.error === 'user_cancel' ? 'Cancelled — nothing was signed.' : 'Not confirmed — nothing was signed.' }
+  return {
+    ok: false,
+    reason: r.error === 'user_cancel' ? 'Cancelled — nothing was signed.' : 'Not confirmed — nothing was signed.',
+  }
 }

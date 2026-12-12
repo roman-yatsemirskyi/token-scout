@@ -2,9 +2,24 @@ import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
 import { atom } from 'nanostores'
 
-import { SCOUT_API } from './api'
+import { scoutGet, serverError } from './api'
 
-export const CURRENCIES = ['usd', 'eur', 'gbp', 'jpy', 'cny', 'inr', 'brl', 'try', 'pln', 'uah', 'ngn', 'sol', 'btc', 'eth'] as const
+export const CURRENCIES = [
+  'usd',
+  'eur',
+  'gbp',
+  'jpy',
+  'cny',
+  'inr',
+  'brl',
+  'try',
+  'pln',
+  'uah',
+  'ngn',
+  'sol',
+  'btc',
+  'eth',
+] as const
 export type Currency = (typeof CURRENCIES)[number]
 
 // Crypto units are shown as a suffix ("12.4 SOL"), fiat as a prefix symbol.
@@ -32,9 +47,9 @@ export const currencyStore = atom<Currency>('usd')
 export function useFx() {
   return useQuery({
     queryFn: async () => {
-      const r = await fetch(`${SCOUT_API}/api/fx`)
-      if (!r.ok) throw new Error(`fx ${r.status}`)
-      return (await r.json()) as { rates: Partial<Record<Currency, number>> }
+      const { body, status } = await scoutGet<{ rates: Partial<Record<Currency, number>> }>('/api/fx')
+      if (status < 200 || status >= 300 || !body?.rates) throw serverError(status, body)
+      return body
     },
     queryKey: ['scout-fx'],
     staleTime: 10 * 60_000,

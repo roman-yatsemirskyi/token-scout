@@ -2,5 +2,10 @@
   "name": "token-scout-proxy",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" }
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@solana-mobile/skr-genesis-token": "1.0.1",
+    "@solana/kit": "8.6.0",
+    "@solana/wallet-standard-util": "1.2.0"
+  }
 }

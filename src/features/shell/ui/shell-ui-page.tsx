@@ -21,6 +21,8 @@ export function ShellUiPage({ centered, contentClassName, contentContainerClassN
         contentContainerClassName,
       )}
       contentInsetAdjustmentBehavior="automatic"
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
     >
       <View className={cn('gap-6', contentClassName)}>{children}</View>
     </ScrollView>

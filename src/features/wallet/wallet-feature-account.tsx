@@ -1,14 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useStore } from '@nanostores/react'
 import { Account } from '@wallet-ui/react-native-kit'
 import { Card } from 'heroui-native/card'
 import { Chip } from 'heroui-native/chip'
 import { useToast } from 'heroui-native/toast'
 import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 
+import { clearSeekerSession, seekerSession } from '@/features/seeker/seeker-session-store'
+import { useSeekerGenesisTokens, useSkrName } from '@/features/seeker/use-seeker-data'
 import { useTheme } from '@/features/shell/data-access/use-theme'
-import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
-import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -19,8 +20,12 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
   const { tintColor } = useTheme()
   const { toast } = useToast()
   const [isDisconnecting, setIsDisconnecting] = useState(false)
-  const { data: skrDomain } = useGetPrimarySkrDomain(account.address)
-  const { data: isSeekerVerified } = useHasSeekerGenesisToken(account.address)
+  // .skr name shown beside the address, never instead of it: a non-primary name can be pushed onto any wallet.
+  const { data: skrName } = useSkrName(account.address)
+  const { data: genesisTokens } = useSeekerGenesisTokens(account.address)
+  const isSeekerVerified = (genesisTokens?.length ?? 0) > 0
+  const session = useStore(seekerSession)
+  const signedIn = session?.address === account.address
 
   async function handleDisconnect() {
     if (isDisconnecting) {
@@ -31,12 +36,13 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
     try {
       toast.hide(WALLET_DISCONNECT_TOAST_ID)
       await disconnect()
+      clearSeekerSession()
     } catch (error) {
       toast.show({
         description: formatError(error),
         id: WALLET_DISCONNECT_TOAST_ID,
         label: 'Could not disconnect wallet',
-        placement: 'bottom',
+        placement: 'top',
         variant: 'danger',
       })
     } finally {
@@ -59,13 +65,27 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
           <Ionicons color={tintColor} name="power" size={18} />
         </Pressable>
       </View>
-      <Card.Description className="leading-relaxed">
-        {skrDomain ? `${skrDomain} · ${ellipsify(account.address)}` : ellipsify(account.address)}
+      {skrName ? (
+        <Text className="text-lg font-semibold text-neutral-900 dark:text-white" selectable>
+          {skrName.name}
+        </Text>
+      ) : null}
+      <Card.Description className="leading-relaxed" selectable>
+        {ellipsify(account.address)}
       </Card.Description>
-      {isSeekerVerified ? (
-        <Chip className="self-start" color="success" size="sm" variant="soft">
-          Seeker verified
-        </Chip>
+      {isSeekerVerified || signedIn ? (
+        <View className="flex-row flex-wrap gap-2">
+          {signedIn ? (
+            <Chip color="accent" size="sm" variant="soft">
+              Signed in
+            </Chip>
+          ) : null}
+          {isSeekerVerified ? (
+            <Chip color="success" size="sm" variant="soft">
+              Seeker verified
+            </Chip>
+          ) : null}
+        </View>
       ) : null}
     </Card>
   )

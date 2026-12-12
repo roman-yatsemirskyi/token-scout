@@ -1,9 +1,9 @@
 import { useStore } from '@nanostores/react'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { getExplorerUrl, useMobileWallet } from '@wallet-ui/react-native-kit'
 import { confirmOwner } from '@/features/scout/guard'
 import { Button } from 'heroui-native/button'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, Image, Linking, Share, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Linking, Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
@@ -11,11 +11,12 @@ import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-bu
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { executeWalletSignAndSendTransaction } from '@/features/wallet/util/execute-wallet-sign-and-send-transaction'
 import { executeWalletSignMessage } from '@/features/wallet/util/execute-wallet-sign-message'
-import { formatError } from '@/features/wallet/util/format-error'
 
-import { useTokenReport } from './api'
+import { friendlyError, isTokenAddress, useTokenReport } from './api'
 import { useMoney } from './currency'
-import { assess, lockPct, memoFor, shareTextFor, type ScoutReport, type Verdict } from './risk'
+import { assess, lockPct, memoFor, type ScoutReport, type Verdict } from './risk'
+import { ScoutFeatureShareVerdict } from './scout-feature-share-card'
+import { useVerdictHaptics } from './scout-haptics'
 import { rememberScan } from './scout-store'
 import {
   ScoutUiAttribution,
@@ -25,6 +26,7 @@ import {
   ScoutUiScoreExplain,
   ScoutUiSection,
   ScoutUiStarButton,
+  ScoutUiTokenAvatar,
   ScoutUiTopHolders,
 } from './scout-ui'
 import { isWatched, toggleWatch, updateWatch, watchlist } from './watchlist-store'
@@ -47,6 +49,24 @@ export function ScoutFeatureReport({ address }: { address: string }) {
     }
   }, [address, report, verdict])
 
+  // One vibration per opened report, matching the verdict (danger / warning / success).
+  useVerdictHaptics(address, verdict?.label)
+
+  // Opened from a deep link / share with something that is not a token address: say so (the query never runs).
+  if (!isTokenAddress(address)) {
+    return (
+      <ShellUiPage centered>
+        <WalletUiStatusAlert
+          description={
+            address ? `"${address.slice(0, 60)}" is not a Solana token address.` : 'No token address was given.'
+          }
+          status="danger"
+          title="Nothing to check"
+        />
+      </ShellUiPage>
+    )
+  }
+
   if (query.isLoading) {
     return (
       <ShellUiPage centered>
@@ -56,16 +76,17 @@ export function ScoutFeatureReport({ address }: { address: string }) {
     )
   }
 
-  if (query.isError || !report || !verdict) {
+  // A failed re-check keeps the last report on screen (with a note below the score) instead of hiding it.
+  if (!report || !verdict) {
     return (
       <ShellUiPage centered>
         <WalletUiStatusAlert
-          description={query.error ? formatError(query.error) : 'No data.'}
+          description={query.error ? friendlyError(query.error) : 'No data.'}
           status="danger"
           title="Could not check this token"
         />
-        <Button onPress={() => void query.refetch()} variant="outline">
-          Try again
+        <Button isDisabled={query.isFetching} onPress={() => void query.refetch()} variant="outline">
+          {query.isFetching ? 'Checking…' : 'Try again'}
         </Button>
       </ShellUiPage>
     )
@@ -78,7 +99,7 @@ export function ScoutFeatureReport({ address }: { address: string }) {
   return (
     <ShellUiPage>
       <View className="flex-row items-center gap-3 pt-2">
-        {t.image ? <Image className="h-12 w-12 rounded-full" source={{ uri: t.image }} /> : null}
+        <ScoutUiTokenAvatar image={t.image} seed={t.address} size={48} symbol={t.symbol} />
         <View className="flex-1">
           <Text className="text-2xl font-bold text-neutral-900 dark:text-white">{t.name ?? 'Unknown token'}</Text>
           <Text className="text-sm text-neutral-500">
@@ -118,6 +139,11 @@ export function ScoutFeatureReport({ address }: { address: string }) {
           {query.isFetching ? 'Checking…' : 'Re-check'}
         </Text>
       </Text>
+      {query.isError && !query.isFetching ? (
+        <Text className="text-center text-xs" style={{ color: '#DC2626' }}>
+          {`Re-check failed: ${friendlyError(query.error)} Showing the result from ${hhmm}.`}
+        </Text>
+      ) : null}
       {verdict.provisional ? <ScoutUiProvisionalBanner /> : null}
       <Text className="text-center text-base leading-6 text-neutral-700 dark:text-neutral-300">{verdict.summary}</Text>
 
@@ -144,6 +170,11 @@ export function ScoutFeatureReport({ address }: { address: string }) {
               </Text>
             </View>
           ))}
+          {report.pools.length > 3 ? (
+            <Text className="py-1 text-sm text-neutral-500">
+              +{report.pools.length - 3} more {report.pools.length - 3 === 1 ? 'pool' : 'pools'}
+            </Text>
+          ) : null}
           {typeof t.lockedLiquidityPct === 'number' ? (
             <View className="flex-row justify-between border-t border-neutral-200 pt-2 dark:border-neutral-700">
               <Text className="flex-1 text-neutral-600 dark:text-neutral-400">Locked/burned in the deepest pool</Text>
@@ -155,12 +186,16 @@ export function ScoutFeatureReport({ address }: { address: string }) {
         </ScoutUiSection>
       ) : null}
 
-      {t.topHolders?.length ? <ScoutUiTopHolders holders={t.topHolders} /> : null}
+      {t.topHolders?.length ? (
+        <ScoutUiTopHolders established={verdict.established} holders={t.topHolders} linked={t.linkedHolders} />
+      ) : null}
 
       <ScoutFeatureRecord memo={memoFor(report, verdict)} />
 
       <Text className="text-center text-xs leading-5 text-neutral-500">
-        A good score is not a guarantee. Bundled or linked wallets are not checked yet.
+        {t.linkedHolders
+          ? 'A good score is not a guarantee. Linked wallets are checked only among the top 10 holders (who sent them their first SOL).'
+          : 'A good score is not a guarantee. Bundled or linked wallets are not checked yet.'}
       </Text>
 
       <ScoutUiAttribution address={t.address} />
@@ -168,14 +203,10 @@ export function ScoutFeatureReport({ address }: { address: string }) {
   )
 }
 
-// Share the verdict as text, or open the swap in Jupiter (our app never touches funds).
+// Share the verdict (image card, text as fallback), or open the swap in Jupiter (our app never touches funds).
 function ScoutFeatureActions({ report, verdict }: { report: ScoutReport; verdict: Verdict }) {
   const t = report.token
   const ticker = t.symbol ?? 'token'
-
-  function share() {
-    Share.share({ message: shareTextFor(report, verdict), title: `Token Scout: ${ticker}` }).catch(() => {})
-  }
 
   function openJupiter() {
     const go = () => void Linking.openURL(`https://jup.ag/swap/SOL-${t.address}`).catch(() => {})
@@ -204,9 +235,7 @@ function ScoutFeatureActions({ report, verdict }: { report: ScoutReport; verdict
 
   return (
     <View className="w-full gap-2">
-      <Button onPress={share} variant="secondary">
-        Share verdict
-      </Button>
+      <ScoutFeatureShareVerdict report={report} verdict={verdict} />
       <Button onPress={openJupiter} variant={verdict.label === 'High risk' ? 'danger-soft' : 'outline'}>
         {`Buy ${ticker} on Jupiter ↗`}
       </Button>
@@ -247,7 +276,7 @@ function ScoutFeatureRecord({ memo }: { memo: string }) {
         setResult({ ok: true, proof, text: 'Verdict signed by your wallet.' })
       }
     } catch (e) {
-      setResult({ ok: false, text: formatError(e) })
+      setResult({ ok: false, text: friendlyError(e) })
     } finally {
       setBusy(false)
     }
@@ -290,8 +319,12 @@ function ScoutFeatureRecord({ memo }: { memo: string }) {
               className="pt-2 text-center text-sm font-semibold text-blue-600"
               onPress={() =>
                 void Linking.openURL(
-                  `https://explorer.solana.com/tx/${result.signature}${cluster.id.includes('devnet') ? '?cluster=devnet' : ''}`,
-                )
+                  getExplorerUrl({
+                    network: { id: cluster.id, url: cluster.url },
+                    path: `/tx/${result.signature}`,
+                    provider: 'solana',
+                  }),
+                ).catch(() => {})
               }
             >
               View on Solana Explorer

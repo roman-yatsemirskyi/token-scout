@@ -8,11 +8,12 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
-import { formatError } from '@/features/wallet/util/format-error'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 
+import { friendlyError } from './api'
 import { useMoney } from './currency'
 import { LEVEL_COLOR, ScoutUiSection } from './scout-ui'
+import { navigateOnce } from './scout-store'
 import { useWalletCheck } from './wallet-check'
 
 // One tap: check every token in the connected wallet and show the dangerous ones first.
@@ -46,7 +47,7 @@ export function ScoutFeatureWalletCheck() {
             </View>
           ) : check.isError ? (
             <View className="gap-2">
-              <Text className="text-red-600">{formatError(check.error)}</Text>
+              <Text className="text-red-600">{friendlyError(check.error)}</Text>
               <Button onPress={() => void check.refetch()} variant="outline">
                 Try again
               </Button>
@@ -64,7 +65,7 @@ export function ScoutFeatureWalletCheck() {
                   className="flex-row items-center gap-3 py-2"
                   disabled={!h.report}
                   key={h.mint}
-                  onPress={() => router.push({ params: { address: h.mint }, pathname: '/report' })}
+                  onPress={() => navigateOnce(() => router.push({ params: { address: h.mint }, pathname: '/report' }))}
                 >
                   <View
                     className="h-3 w-3 rounded-full"
@@ -78,7 +79,9 @@ export function ScoutFeatureWalletCheck() {
                       {h.verdict ? `${h.verdict.label} · ${h.verdict.score}/100` : (h.error ?? 'No data')}
                     </Text>
                   </View>
-                  <Text className="font-semibold text-neutral-800 dark:text-neutral-200">{money.format(h.valueUsd)}</Text>
+                  <Text className="font-semibold text-neutral-800 dark:text-neutral-200">
+                    {money.format(h.valueUsd)}
+                  </Text>
                   {h.report ? <Ionicons color="#9CA3AF" name="chevron-forward" size={16} /> : null}
                 </Pressable>
               ))}

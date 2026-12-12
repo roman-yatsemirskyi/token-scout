@@ -5,6 +5,8 @@ import { Modal, Text, View } from 'react-native'
 
 import { extractAddress } from './api'
 
+const NO_ADDRESS = 'That QR code has no Solana token address.'
+
 // Scan a QR code (token page, explorer link, plain address) and hand the token address back.
 export function ScoutFeatureQr({ onAddress }: { onAddress: (address: string) => void }) {
   const [open, setOpen] = useState(false)
@@ -18,7 +20,11 @@ export function ScoutFeatureQr({ onAddress }: { onAddress: (address: string) => 
     if (!permission?.granted) {
       const r = await requestPermission()
       if (!r.granted) {
-        setHint('Camera permission is needed to scan a QR code.')
+        setHint(
+          r.canAskAgain
+            ? 'Camera permission is needed to scan a QR code.'
+            : 'Camera access is blocked for Token Scout. Allow it in system settings to scan QR codes.',
+        )
         return
       }
     }
@@ -40,7 +46,8 @@ export function ScoutFeatureQr({ onAddress }: { onAddress: (address: string) => 
               if (handled.current) return
               const address = extractAddress(data)
               if (!address) {
-                setHint('That QR code has no Solana token address.')
+                // onBarcodeScanned fires for every camera frame: set the hint once, not 30 times a second.
+                setHint((h) => (h === NO_ADDRESS ? h : NO_ADDRESS))
                 return
               }
               handled.current = true

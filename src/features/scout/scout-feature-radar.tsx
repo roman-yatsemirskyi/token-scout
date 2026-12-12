@@ -5,13 +5,15 @@ import { useIsFocused, useRouter } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { useEffect, useState } from 'react'
-import { AppState, FlatList, Image, Pressable, RefreshControl, Text, View } from 'react-native'
+import { AppState, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
-import { SCOUT_API } from './api'
+import { friendlyError, isNetworkError, scoutGet, serverError } from './api'
 import { useMoney } from './currency'
-import { LEVEL_COLOR, ScoutUiAttribution } from './scout-ui'
+import { LEVEL_COLOR, ScoutUiAttribution, ScoutUiTokenAvatar } from './scout-ui'
+import { navigateOnce } from './scout-store'
+import { useNow } from './use-now'
 import { toggleWatch, watchlist } from './watchlist-store'
 
 export type RadarKind = 'trending' | 'new'
@@ -41,13 +43,13 @@ export type RadarResponse = { kind: RadarKind; fetchedAt: string; items: RadarIt
 
 const LEVEL_LABEL: Record<RadarLevel, string> = { danger: 'High risk', ok: 'Looks OK', warn: 'Be careful' }
 const REFRESH_MS = 90_000
+const STALE_MS = 30_000
 
 export async function fetchRadar(kind: RadarKind): Promise<RadarResponse> {
-  const r = await fetch(`${SCOUT_API}/api/radar?kind=${kind}`)
-  const body = await r.json().catch(() => null)
-  if (!r.ok || !body || body.error) {
-    if (r.status === 404 && !body) throw new Error('Radar is not available on the server yet.')
-    throw new Error(body?.error ?? `Server error ${r.status}`)
+  const { body, status } = await scoutGet(`/api/radar?kind=${kind}`)
+  if (status < 200 || status >= 300 || !body || body.error) {
+    if (status === 404 && !body) throw new Error('Radar is not available on the server yet.')
+    throw serverError(status, body)
   }
   const items = Array.isArray(body.items) ? (body.items as RadarItem[]) : []
   return { fetchedAt: String(body.fetchedAt ?? new Date().toISOString()), items, kind }
@@ -89,11 +91,22 @@ export function ScoutFeatureRadar() {
   const query = useQuery({
     queryFn: () => fetchRadar(kind),
     queryKey: ['scout-radar', kind],
-    refetchInterval: focused && appActive ? REFRESH_MS : false,
+    // While in an error state retry every 10 s, so the radar recovers soon after the connection is back (QA 12, B13).
+    refetchInterval: focused && appActive ? (q) => (isNetworkError(q.state.error) ? 10_000 : REFRESH_MS) : false,
     refetchIntervalInBackground: false,
     retry: 1,
-    staleTime: 30_000,
+    staleTime: STALE_MS,
   })
+  const now = useNow()
+
+  // Back on this tab (or back from the background, see focusManager in app-providers): refresh old data now,
+  // not only at the next 90 s tick.
+  const { dataUpdatedAt, isFetching, refetch } = query
+  useEffect(() => {
+    if (focused && appActive && !isFetching && dataUpdatedAt && Date.now() - dataUpdatedAt > STALE_MS)
+      void refetch({ cancelRefetch: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focused, appActive])
 
   async function onRefresh() {
     setManualRefresh(true)
@@ -105,14 +118,18 @@ export function ScoutFeatureRadar() {
   }
 
   function open(address: string) {
-    router.push({ params: { address }, pathname: '/token' })
+    navigateOnce(() => router.push({ params: { address }, pathname: '/radar/token' }))
   }
 
   const header = (
     <View className="gap-3 pb-3 pt-2">
       <Text className="text-base leading-6 text-neutral-600 dark:text-neutral-400">
-        Live Solana pools from CoinGecko, pre-scored for rug-pull risk. Tap for the full report.
+        Live Solana pools from CoinGecko, pre-scored for rug-pull risk.
       </Text>
+      <View className="flex-row items-center gap-1.5">
+        <QuickBadge />
+        <Text className="flex-1 text-xs text-neutral-500">Quick score from pool data · tap for the full check</Text>
+      </View>
       <View className="flex-row rounded-xl border border-neutral-300 p-1 dark:border-neutral-700">
         {(
           [
@@ -137,7 +154,13 @@ export function ScoutFeatureRadar() {
       </View>
       {query.data && query.data.items.length ? (
         <Text className="text-xs text-neutral-500">
-          {query.data.items.length} pools · updated {timeAgo(Date.parse(query.data.fetchedAt))} · refreshes every 90 s
+          {query.data.items.length} pools · updated {timeAgo(Date.parse(query.data.fetchedAt), now)} · refreshes every
+          90 s
+        </Text>
+      ) : null}
+      {query.data && query.isError && !query.isFetching ? (
+        <Text className="text-xs" style={{ color: LEVEL_COLOR.danger }}>
+          Could not refresh, showing the last list. Pull down to try again.
         </Text>
       ) : null}
     </View>
@@ -155,9 +178,7 @@ export function ScoutFeatureRadar() {
         <Text className="text-center text-base font-semibold text-neutral-900 dark:text-white">
           Could not load the radar
         </Text>
-        <Text className="text-center text-sm text-neutral-500">
-          {query.error instanceof Error ? query.error.message : 'Network error.'}
-        </Text>
+        <Text className="text-center text-sm text-neutral-500">{friendlyError(query.error)}</Text>
         <Button onPress={() => void query.refetch()} variant="outline">
           Try again
         </Button>
@@ -219,13 +240,7 @@ function RadarRow({
     <Pressable accessibilityRole="button" onPress={onOpen}>
       <Card className="gap-2 p-3">
         <View className="flex-row items-center gap-3">
-          {item.image ? (
-            <Image className="h-10 w-10 rounded-full bg-neutral-200 dark:bg-neutral-800" source={{ uri: item.image }} />
-          ) : (
-            <View className="h-10 w-10 items-center justify-center rounded-full bg-neutral-200 dark:bg-neutral-800">
-              <Text className="font-bold text-neutral-500">{(item.symbol ?? '?').slice(0, 1).toUpperCase()}</Text>
-            </View>
-          )}
+          <ScoutUiTokenAvatar image={item.image} seed={item.address} size={40} symbol={item.symbol} />
           <View className="flex-1">
             <Text className="text-base font-semibold text-neutral-900 dark:text-white" numberOfLines={1}>
               {item.symbol ?? 'Unknown'}
@@ -244,13 +259,21 @@ function RadarRow({
             </Text>
           </View>
           <View
-            accessibilityLabel={`Risk score ${item.quickScore}, ${LEVEL_LABEL[level]}`}
-            className="min-w-12 items-center rounded-full px-2 py-1"
-            style={{ backgroundColor: `${color}22`, borderColor: color, borderWidth: 1.5 }}
+            accessibilityLabel={`Quick risk score ${Math.round(item.quickScore)}, ${LEVEL_LABEL[level]}. Tap for the full check.`}
+            className="items-center gap-0.5"
           >
-            <Text className="font-bold" style={{ color }}>
-              {Math.round(item.quickScore)}
+            <View
+              className="min-w-12 items-center rounded-full px-2 py-1"
+              style={{ backgroundColor: `${color}22`, borderColor: color, borderWidth: 1.5 }}
+            >
+              <Text className="font-bold" style={{ color }}>
+                {Math.round(item.quickScore)}
+              </Text>
+            </View>
+            <Text className="font-semibold" style={{ color, fontSize: 10 }}>
+              {LEVEL_LABEL[level]}
             </Text>
+            <QuickBadge />
           </View>
           <Pressable
             accessibilityLabel={watched ? 'Remove from watchlist' : 'Add to watchlist'}
@@ -287,6 +310,17 @@ function RadarRow({
         ) : null}
       </Card>
     </Pressable>
+  )
+}
+
+// Marks a radar score as the quick pool-data estimate (the full report runs more checks).
+function QuickBadge() {
+  return (
+    <View className="rounded px-1 py-px" style={{ backgroundColor: '#73737326' }}>
+      <Text className="text-neutral-500" style={{ fontSize: 9, fontWeight: '700', letterSpacing: 0.5 }}>
+        quick
+      </Text>
+    </View>
   )
 }
 

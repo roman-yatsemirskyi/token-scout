@@ -35,9 +35,15 @@ interface StoredClusterState {
   clusters?: StoredCluster[]
 }
 
-const DEFAULT_CLUSTER_ID = 'solana:devnet' as SolanaClusterId
+// Mainnet by default: judges and real users connect real wallets; Devnet stays one tap away in Settings.
+const DEFAULT_CLUSTER_ID = 'solana:mainnet' as SolanaClusterId
 
 export const DEFAULT_CLUSTERS = [
+  {
+    id: 'solana:mainnet' as SolanaClusterId,
+    label: 'Mainnet',
+    url: 'https://api.mainnet-beta.solana.com',
+  },
   {
     id: 'solana:devnet' as SolanaClusterId,
     label: 'Devnet',
@@ -51,11 +57,6 @@ export const DEFAULT_CLUSTERS = [
   {
     id: 'solana:localnet' as SolanaClusterId,
     label: 'Localhost',
-    url: '',
-  },
-  {
-    id: 'solana:mainnet' as SolanaClusterId,
-    label: 'Mainnet',
     url: '',
   },
 ] as const satisfies readonly Omit<AppCluster, 'isEnabled'>[]
@@ -137,7 +138,8 @@ function normalizeState(value: unknown) {
     const storedCluster = stored.clusters?.find((item) => item.id === cluster.id)
     return createAppCluster({
       ...cluster,
-      url: storedCluster?.url ?? cluster.url,
+      // An empty stored URL (older installs had no Mainnet URL) falls back to the default.
+      url: storedCluster?.url || cluster.url,
     })
   })
   const fallbackCluster = findFallbackCluster(clusters, stored.clusterId)

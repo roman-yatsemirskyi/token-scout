@@ -8,12 +8,13 @@ import { AlertsSettingsCard } from '@/features/alerts/alerts-settings-card'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { ShellUiThemeSwitcher } from '@/features/shell/ui/shell-ui-theme-switcher'
-import packageJson from '../../../package.json'
 
 // Same layout as SettingsFeatureEntry, plus the "Watchlist alerts" switch.
 export default function Settings() {
   const { tintColor } = useTheme()
   const appName = Constants.expoConfig?.name ?? 'Token Scout'
+  // app.json "version" (package.json stays 0.0.0 from the template).
+  const version = Constants.expoConfig?.version ?? Constants.nativeAppVersion ?? ''
 
   return (
     <ShellUiPage contentClassName="flex-1 justify-between gap-0">
@@ -33,7 +34,7 @@ export default function Settings() {
         </Link>
         <ShellUiThemeSwitcher />
       </View>
-      <Text className="w-full py-3 text-center text-muted">{`${appName} v${packageJson.version}`}</Text>
+      <Text className="w-full py-3 text-center text-muted">{version ? `${appName} v${version}` : appName}</Text>
     </ShellUiPage>
   )
 }

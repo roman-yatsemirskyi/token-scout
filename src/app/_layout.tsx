@@ -6,6 +6,10 @@ import { useAlertTaps, useShareToReport, useWatchlistAlerts } from '@/features/a
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
+// Scout is the home tab. Only (scout) is a route group, so "/" means Scout: with Radar and Wallet also as
+// groups, three index screens matched "/" and expo-router opened Radar on a cold start (QA 12, bug B1).
+export const unstable_settings = { initialRouteName: '(scout)' }
+
 export default function Layout() {
   return (
     <AppProviders>
@@ -38,13 +42,17 @@ function AppTabs() {
         name="(scout)"
         options={{
           tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'shield-checkmark' : 'shield-checkmark-outline'} size={size} />
+            <Ionicons
+              color={color as string}
+              name={focused ? 'shield-checkmark' : 'shield-checkmark-outline'}
+              size={size}
+            />
           ),
           title: 'Scout',
         }}
       />
       <Tabs.Screen
-        name="(radar)"
+        name="radar"
         options={{
           tabBarIcon: ({ color, focused, size }) => (
             <Ionicons color={color as string} name={focused ? 'pulse' : 'pulse-outline'} size={size} />
@@ -53,7 +61,7 @@ function AppTabs() {
         }}
       />
       <Tabs.Screen
-        name="(wallet)"
+        name="wallet"
         options={{
           tabBarIcon: ({ color, focused, size }) => (
             <Ionicons color={color as string} name={focused ? 'wallet' : 'wallet-outline'} size={size} />
@@ -61,9 +69,12 @@ function AppTabs() {
           title: 'Wallet',
         }}
       />
+      <Tabs.Screen name="+not-found" options={{ href: null }} />
       <Tabs.Screen
         name="tools"
         options={{
+          // Template tools (raw wallet actions) stay in the code but are not a tab: judges should land on Token Scout.
+          href: null,
           tabBarIcon: ({ color, focused, size }) => (
             <Ionicons color={color as string} name={focused ? 'construct' : 'construct-outline'} size={size} />
           ),

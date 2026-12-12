@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Text } from 'react-native'
 
 import { forgetAlerted } from '@/features/alerts/alerts-store'
@@ -12,23 +12,23 @@ import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 // so the next background run or "Re-check all" sees a drop and sends an alert.
 export default function AlertTest() {
   const { address, score } = useLocalSearchParams<{ address?: string; score?: string }>()
-  const [result, setResult] = useState('Working…')
+  const list = watchlist.get()
+  const target = address ? list.find((w) => w.address === address) : list[0]
+  const fake = Math.max(0, Math.min(100, Number(score ?? 99) || 99))
+  const targetAddress = target?.address
 
   useEffect(() => {
-    const list = watchlist.get()
-    const target = address ? list.find((w) => w.address === address) : list[0]
-    if (!target) {
-      setResult(address ? `Token ${address} is not in the watchlist.` : 'The watchlist is empty: star a token first.')
-      return
-    }
-    const fake = Math.max(0, Math.min(100, Number(score ?? 99) || 99))
-    setWatchBaseline(target.address, fake, 'Looks OK')
-    forgetAlerted(target.address)
-    setResult(
-      `${target.symbol ?? target.address}: stored score set to ${fake} (Looks OK).\n\n` +
-        'Now send the app to the background (Home) and run the background job with adb, or press "Re-check all" on the Scout tab.',
-    )
-  }, [address, score])
+    if (!targetAddress) return
+    setWatchBaseline(targetAddress, fake, 'Looks OK')
+    forgetAlerted(targetAddress)
+  }, [targetAddress, fake])
+
+  const result = !target
+    ? address
+      ? `Token ${address} is not in the watchlist.`
+      : 'The watchlist is empty: star a token first.'
+    : `${target.symbol ?? target.address}: stored score set to ${fake} (Looks OK).\n\n` +
+      'Now send the app to the background (Home) and run the background job with adb, or press "Re-check all" on the Scout tab.'
 
   return (
     <ShellUiPage>

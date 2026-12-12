@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AppIdentity } from '@wallet-ui/react-native-kit'
 import { MobileWalletProvider } from '@wallet-ui/react-native-kit'
 import { HeroUINativeProvider } from 'heroui-native/provider'
-import { View } from 'react-native'
+import { AppState, Platform, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import type { PropsWithChildren, ReactNode } from 'react'
 
@@ -12,6 +12,15 @@ import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status
 
 const identity: AppIdentity = { name: 'Token Scout', uri: 'token-scout://token-scout' }
 const queryClient = new QueryClient()
+
+// React Native has no window focus events: tell react-query when the app comes back to the foreground,
+// so stale queries (Radar, open report, wallet) refetch right away instead of showing "updated 19 min ago".
+// (No @react-native-community/netinfo in this app, so onlineManager keeps its default.)
+focusManager.setEventListener((handleFocus) => {
+  if (Platform.OS === 'web') return undefined
+  const sub = AppState.addEventListener('change', (state) => handleFocus(state === 'active'))
+  return () => sub.remove()
+})
 const clusterConfig = createClusterProps()
 
 export function AppProviders({ children }: { children: ReactNode }) {

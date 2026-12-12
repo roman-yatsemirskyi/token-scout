@@ -43,21 +43,23 @@ export function toggleWatch(
     watchlist.set(list.filter((w) => w.address !== item.address))
     return false
   }
-  watchlist.set([
-    {
-      address: item.address,
-      symbol: item.symbol,
-      name: item.name,
-      image: item.image,
-      lastScore: item.score ?? null,
-      lastLabel: item.label ?? null,
-      prevScore: null,
-      checkedAt: item.score !== undefined ? Date.now() : null,
-      addedAt: Date.now(),
-      quick: item.quick ?? false,
-    },
-    ...list,
-  ].slice(0, 50))
+  watchlist.set(
+    [
+      {
+        address: item.address,
+        symbol: item.symbol,
+        name: item.name,
+        image: item.image,
+        lastScore: item.score ?? null,
+        lastLabel: item.label ?? null,
+        prevScore: null,
+        checkedAt: item.score !== undefined ? Date.now() : null,
+        addedAt: Date.now(),
+        quick: item.quick ?? false,
+      },
+      ...list,
+    ].slice(0, 50),
+  )
   return true
 }
 
@@ -69,7 +71,14 @@ export function updateWatch(address: string, score: number, label: string) {
   const w = list[i]
   // A Radar quick score is computed differently, so it is not a fair 'before' value: drop it on the first full check.
   const changed = !w.quick && w.lastScore !== score
-  const next = { ...w, prevScore: changed ? w.lastScore : w.quick ? null : w.prevScore, lastScore: score, lastLabel: label, checkedAt: Date.now(), quick: false }
+  const next = {
+    ...w,
+    prevScore: changed ? w.lastScore : w.quick ? null : w.prevScore,
+    lastScore: score,
+    lastLabel: label,
+    checkedAt: Date.now(),
+    quick: false,
+  }
   watchlist.set([...list.slice(0, i), next, ...list.slice(i + 1)])
 }
 

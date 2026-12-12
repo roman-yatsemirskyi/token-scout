@@ -1,3 +1,4 @@
 .env
 .env*
 local.mjs
+node_modules

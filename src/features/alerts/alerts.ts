@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications'
-import { Platform } from 'react-native'
+import { Alert, Platform } from 'react-native'
 
 import { fetchReport } from '@/features/scout/api'
 import { assess, type ScoutReport, type Verdict } from '@/features/scout/risk'
@@ -41,15 +41,29 @@ export async function requestAlertsPermission(): Promise<boolean> {
   return next.granted
 }
 
-// Called once, when the user stars the first token.
+// Called once, when the user stars the first token. Explains why before the system prompt appears.
 export async function askPermissionOnFirstWatch() {
   if (permissionAsked()) return
   markPermissionAsked()
   try {
-    await requestAlertsPermission()
+    if ((await Notifications.getPermissionsAsync()).granted) return
   } catch {
-    // ignore: the switch in Settings can ask again
+    return
   }
+  Alert.alert(
+    'Alerts for starred tokens',
+    'Token Scout can re-check your watchlist in the background and notify you when a token gets riskier. Allow notifications?',
+    [
+      { style: 'cancel', text: 'Not now' },
+      {
+        onPress: () => {
+          // ignore errors: the switch in Settings can ask again
+          requestAlertsPermission().catch(() => undefined)
+        },
+        text: 'Allow',
+      },
+    ],
+  )
 }
 
 export type Drop = { from: number; to: number; label: string }

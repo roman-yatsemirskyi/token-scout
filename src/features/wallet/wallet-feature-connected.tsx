@@ -4,6 +4,7 @@ import { Link } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { View } from 'react-native'
 
+import { SeekerFeatureCard } from '@/features/seeker/seeker-feature-card'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { WalletFeatureBalance } from '@/features/wallet/wallet-feature-balance'
@@ -21,7 +22,8 @@ export function WalletFeatureConnected({
     <View className="gap-6">
       <WalletFeatureAccount account={account} disconnect={wallet.disconnect} />
       <WalletFeatureBalance account={account} />
-      <Link asChild href="./activity">
+      <SeekerFeatureCard account={account} />
+      <Link asChild href="/wallet/activity">
         <Button variant="outline">
           <View className="flex-row items-center justify-center gap-2">
             <Ionicons color={tintColor} name="time-outline" size={18} />

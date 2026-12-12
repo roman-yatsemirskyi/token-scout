@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { Pressable } from 'react-native'
 
 import { ScoutFeatureReport } from '@/features/scout/scout-feature-report'
@@ -7,24 +7,33 @@ import { useTheme } from '@/features/shell/data-access/use-theme'
 
 export default function Report() {
   const { address } = useLocalSearchParams<{ address: string }>()
-  const navigation = useNavigation()
+  const router = useRouter()
   const { tintColor } = useTheme()
-  // Opened from Share / a notification / a deep link on cold start: nothing to go back to → offer a way home.
-  // canGoBack() also looks at parent navigators (tabs), so check this stack itself: report is its first screen.
-  const orphan = (navigation.getState()?.index ?? 0) === 0
+  // Decide at press time, not during render: the navigation state read while this screen first renders can
+  // still be the one before the push, which made a normal visit look like a cold start (QA 12, bug B2).
+  // Normal visit → pop back to the screen below. Opened from Share / a notification / a deep link with
+  // nothing below it in this stack → go to the Scout home instead.
+  function goBack() {
+    if (router.canDismiss()) router.back()
+    else router.replace('/')
+  }
   return (
     <>
-      {orphan ? (
-        <Stack.Screen
-          options={{
-            headerLeft: () => (
-              <Pressable accessibilityLabel="Back to Token Scout" hitSlop={12} onPress={() => router.replace('/')} style={{ marginRight: 16 }}>
-                <Ionicons color={tintColor} name="arrow-back" size={24} />
-              </Pressable>
-            ),
-          }}
-        />
-      ) : null}
+      <Stack.Screen
+        options={{
+          headerLeft: () => (
+            <Pressable
+              accessibilityLabel="Back"
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={goBack}
+              style={{ marginRight: 16 }}
+            >
+              <Ionicons color={tintColor} name="arrow-back" size={24} />
+            </Pressable>
+          ),
+        }}
+      />
       <ScoutFeatureReport address={String(address ?? '')} />
     </>
   )

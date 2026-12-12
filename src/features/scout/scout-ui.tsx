@@ -6,6 +6,9 @@ import { useUniwind } from 'uniwind'
 
 import {
   isPersonHolder,
+  linkedGroups,
+  linkedLevel,
+  linkedLine,
   PENALTY,
   SCORE_CAP,
   shortAddress,
@@ -13,6 +16,7 @@ import {
   THRESHOLD_OK,
   type Check,
   type Level,
+  type LinkedHolders,
   type TopHolder,
   type Verdict,
 } from './risk'
@@ -206,11 +210,53 @@ export function ScoutUiStarButton({ onPress, watched }: { onPress: () => void; w
   )
 }
 
-// Collapsible list of the biggest holders (top 5).
-export function ScoutUiTopHolders({ holders }: { holders: TopHolder[] }) {
+// Name to show next to the symbol, or null when it would repeat it ("Bonk Bonk", QA 12 bug B8).
+export function secondName(symbol: string | null | undefined, name: string | null | undefined): string | null {
+  const n = (name ?? '').trim()
+  if (!n) return null
+  return symbol && symbol.trim().toLowerCase() === n.toLowerCase() ? null : n
+}
+
+// What a holder is, in plain words. CoinGecko gives some holders a generic name like "Wallet 3", which says
+// nothing (QA 12, bug B7): those are shown by address only. Exchanges, pools and burn/lock contracts get an
+// explicit tag, so the user knows that a big share there is not one person.
+export function holderTag(h: TopHolder): { kind: 'exchange' | 'pool' | 'burn' | 'label'; text: string } | null {
+  const label = (h.label ?? '').trim()
+  if (!label || /^(wallet|holder|account|address)\s*#?\d*$/i.test(label)) return null
+  if (/\b(burn(ed)?|lock(ed|er)?|dead)\b/i.test(label))
+    return { kind: 'burn', text: label.toLowerCase() === 'burn' ? 'Burn address' : `Burn / lock · ${label}` }
+  if (/exchange|binance|bybit|okx|coinbase|kraken|gate\.io|kucoin|bitget|mexc|htx|crypto\.com/i.test(label))
+    return { kind: 'exchange', text: label.toLowerCase() === 'exchange' ? 'Exchange wallet' : `Exchange · ${label}` }
+  if (!isPersonHolder(h))
+    return {
+      kind: 'pool',
+      text: /\b(LP|pool)\b/i.test(label) ? `Liquidity pool · ${label}` : `Pool / program · ${label}`,
+    }
+  return { kind: 'label', text: label }
+}
+
+const TAG_STYLE: Record<'exchange' | 'pool' | 'burn', { backgroundColor: string; color: string }> = {
+  burn: { backgroundColor: '#E5E7EB', color: '#374151' },
+  exchange: { backgroundColor: '#DBEAFE', color: '#1E40AF' },
+  pool: { backgroundColor: '#DCFCE7', color: '#166534' },
+}
+
+// Collapsible list of the biggest holders (top 5, plus any linked wallet from the top 10).
+export function ScoutUiTopHolders({
+  holders,
+  linked,
+  established = false,
+}: {
+  holders: TopHolder[]
+  linked?: LinkedHolders | null
+  established?: boolean
+}) {
   const [open, setOpen] = useState(false)
-  const top = holders.slice(0, 5)
+  const groups = linkedGroups(linked)
+  const linkedSet = new Set(groups.flatMap((g) => g.wallets))
+  const top = holders.slice(0, 10).filter((h, i) => i < 5 || linkedSet.has(h.address))
   if (!top.length) return null
+  const lineColor = (lvl: 'danger' | 'warn' | 'ok') => (established || lvl === 'ok' ? '#6B7280' : LEVEL_COLOR[lvl])
   return (
     <Card className="w-full p-4">
       <Card.Body className="gap-1">
@@ -226,26 +272,103 @@ export function ScoutUiTopHolders({ holders }: { holders: TopHolder[] }) {
             <Ionicons color="#9CA3AF" name={open ? 'chevron-up' : 'chevron-down'} size={20} />
           </View>
         </Pressable>
+        {groups.map((g) => (
+          <Text className="text-sm" key={g.funder} style={{ color: lineColor(linkedLevel(g)) }}>
+            {linkedLine(g, holders.length || 10)}
+          </Text>
+        ))}
         {open
-          ? top.map((h, i) => (
-              <View className="flex-row items-center gap-2 py-1" key={`${h.address}-${i}`}>
-                <Text className="w-6 text-sm text-neutral-500">{h.rank ?? i + 1}</Text>
-                <View className="flex-1">
-                  <Text className="font-mono text-sm text-neutral-800 dark:text-neutral-200" numberOfLines={1}>
-                    {shortAddress(h.address)}
-                  </Text>
-                  {h.label ? (
-                    <Text className="text-xs text-neutral-500" numberOfLines={1}>
-                      {h.label}
-                      {!isPersonHolder(h) ? ' · not a personal wallet' : ''}
-                    </Text>
-                  ) : null}
+          ? top.map((h, i) => {
+              const tag = holderTag(h)
+              return (
+                <View className="flex-row items-center gap-2 py-1" key={`${h.address}-${i}`}>
+                  <Text className="w-6 text-sm text-neutral-500">{h.rank ?? i + 1}</Text>
+                  <View className="flex-1">
+                    <View className="flex-row items-center gap-2">
+                      <Text className="font-mono text-sm text-neutral-800 dark:text-neutral-200" numberOfLines={1}>
+                        {shortAddress(h.address)}
+                      </Text>
+                      {linkedSet.has(h.address) ? (
+                        <Text
+                          accessibilityLabel="linked wallet: funded by the same wallet as other top holders"
+                          className="rounded px-1 text-xs font-semibold"
+                          style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}
+                        >
+                          linked
+                        </Text>
+                      ) : null}
+                    </View>
+                    {tag ? (
+                      tag.kind === 'label' ? (
+                        <Text className="text-xs text-neutral-500" numberOfLines={1}>
+                          {tag.text}
+                        </Text>
+                      ) : (
+                        <Text
+                          className="self-start rounded px-1 text-xs font-semibold"
+                          numberOfLines={1}
+                          style={TAG_STYLE[tag.kind]}
+                        >
+                          {tag.text}
+                        </Text>
+                      )
+                    ) : null}
+                  </View>
+                  <Text className="font-semibold text-neutral-800 dark:text-neutral-200">{h.pct.toFixed(2)}%</Text>
                 </View>
-                <Text className="font-semibold text-neutral-800 dark:text-neutral-200">{h.pct.toFixed(2)}%</Text>
-              </View>
-            ))
+              )
+            })
           : null}
       </Card.Body>
     </Card>
+  )
+}
+
+const AVATAR_COLORS = ['#2563EB', '#7C3AED', '#DB2777', '#EA580C', '#0D9488', '#4F46E5', '#0891B2', '#65A30D']
+
+// Token logo, or the first letters of the symbol on a colored circle when there is no logo
+// (CoinGecko returns a "missing.png" placeholder for unknown tokens) or the image fails to load.
+export function ScoutUiTokenAvatar({
+  image,
+  seed,
+  size,
+  symbol,
+}: {
+  image: string | null | undefined
+  seed: string
+  size: number
+  symbol: string | null | undefined
+}) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const usable = !!image && !/missing/i.test(image) && failed !== image
+  const box = { borderRadius: size / 2, height: size, width: size }
+  if (usable) {
+    return (
+      <Image
+        accessibilityIgnoresInvertColors
+        className="bg-neutral-200 dark:bg-neutral-800"
+        onError={() => setFailed(image)}
+        source={{ uri: image }}
+        style={box}
+      />
+    )
+  }
+  let h = 0
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  const clean = (symbol ?? '').replace(/[\s$.,:;!?()\[\]{}'"`/\\-]/g, '')
+  const letters = Array.from(clean).slice(0, 2).join('').toUpperCase() || '?'
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        box,
+        { alignItems: 'center', backgroundColor: AVATAR_COLORS[h % AVATAR_COLORS.length], justifyContent: 'center' },
+      ]}
+    >
+      <Text style={{ color: '#fff', fontSize: size * (letters.length > 1 ? 0.36 : 0.44), fontWeight: '700' }}>
+        {letters}
+      </Text>
+    </View>
   )
 }

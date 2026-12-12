@@ -1,12 +1,7 @@
+import { friendlyError } from '@/features/scout/api'
+
+// Same wording as the token reports: network trouble ("fetch failed: java.net.UnknownHostException …")
+// becomes "No internet connection…", timeouts "The server is taking too long…", anything else as is.
 export function formatError(error: unknown) {
-  if (error instanceof Error) {
-    return error.message
-  }
-  if (error && typeof error === 'object' && 'message' in error) {
-    return String(error.message)
-  }
-  if (typeof error === 'string' && error.trim().length > 0) {
-    return error
-  }
-  return 'Unknown error occurred'
+  return friendlyError(error)
 }

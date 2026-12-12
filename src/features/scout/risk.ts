@@ -45,9 +45,24 @@ export type ScoutReport = {
     transferFeeBps?: number | null // current transfer fee, basis points (only with transferFeeConfig)
     defaultAccountState?: string | null // 'frozen' | 'initialized' (only with defaultAccountState)
     metadataMutable?: boolean | null // Metaplex isMutable / Token-2022 metadata update authority set
-    jupVerified?: boolean | null // verified in Jupiter's token list
+    jupVerified?: boolean | null // verified in Jupiter’s token list
+    jupLst?: boolean | null // Jupiter "lst" tag: liquid staking token (mSOL, jitoSOL, bSOL)
+    transferHookProgramId?: string | null // only with transferHook: null = no hook program set yet (it can be enabled)
+    authoritySource?: 'chain' | 'coingecko' | null // where mintAuthority / freezeAuthority come from
+    mintAuthorityAddress?: string | null
+    freezeAuthorityAddress?: string | null
+    mintAuthorityIsProgram?: boolean | null // the authority is a program address (PDA), not a person's key
+    freezeAuthorityIsProgram?: boolean | null
+    cgMarketCapUsd?: number | null // CoinGecko market cap from its top-500 list (when the coin is in it)
+    sellCheck?: SellCheck | null // Jupiter quote for selling ~$100 of the token (order 17)
+    impostorOf?: ImpostorOf | null // copies the ticker of a top CoinGecko coin, different address (order 17)
     oldestPoolCreatedAt?: string | null // ISO date of the token's oldest pool (may be outside the returned pools)
     totalReserveUsd?: number | null // CoinGecko total_reserve_in_usd: liquidity across ALL pools of the token
+    linkedHolders?: LinkedHolders | null // top-10 wallets first funded by the same wallet (order 09)
+    // Share of the top-10 holder list held by person wallets (pools, curves, program accounts, LP, burn excluded).
+    // Used only when CoinGecko has no top10Pct (fresh tokens).
+    top10ExPoolsPct?: number | null
+    topHoldersSource?: 'coingecko' | 'rpc' | null
   }
   pools: ScoutPool[]
   trades: { pool: string; count: number; buys: number; sells: number; buyUsd: number; sellUsd: number } | null
@@ -55,11 +70,87 @@ export type ScoutReport = {
 
 export type TopHolder = { rank: number; address: string; label: string | null; pct: number }
 
+// priceImpactPct is in percent (0.21 = 0.21%); inUsd = the value quoted (~$100), outUsd = USDC you would get back.
+export type SellCheck = {
+  routable: boolean
+  priceImpactPct: number | null
+  inUsd?: number | null
+  outUsd: number | null
+  checkedAt: string
+}
+export type ImpostorOf = {
+  id: string
+  name: string
+  symbol: string
+  realMint: string | null // the real coin's Solana address; null = the real coin has no Solana token
+  marketCapRank: number | null
+  // coingecko = ticker of a top-500 CoinGecko coin (critical); jupiter = ticker of a Jupiter-verified token with a
+  // $1M+ cap, used when no top coin has it (red flag, not critical: the reference is weaker)
+  source?: 'coingecko' | 'jupiter'
+}
+export const SELL_IMPACT_WARN_PCT = 15
+
+// Groups of 2+ top-10 person wallets whose first SOL came from the same wallet (exchange funders excluded).
+export type LinkedGroup = { funder: string; wallets: string[]; pct: number }
+export type LinkedHolders = {
+  groups: LinkedGroup[]
+  checked: number // wallets whose first funder was found
+  people?: number // person wallets among the top 10
+  partial?: boolean // the server ran out of time: not every wallet / funder was checked yet
+  excluded?: (LinkedGroup & { reason: string })[]
+}
+
+// Linked-holder rules: one funder behind >= 20% of supply or >= 3 top-10 wallets = danger; >= 8% = warn.
+export const LINKED_DANGER_PCT = 20
+export const LINKED_DANGER_WALLETS = 3
+export const LINKED_WARN_PCT = 8
+
+export function linkedLevel(g: LinkedGroup): 'danger' | 'warn' | 'ok' {
+  if (g.pct >= LINKED_DANGER_PCT || g.wallets.length >= LINKED_DANGER_WALLETS) return 'danger'
+  if (g.pct >= LINKED_WARN_PCT) return 'warn'
+  return 'ok'
+}
+
+// "3 of top 10 wallets were funded by the same wallet (abc…xyz) — together 34%"
+export function linkedLine(g: LinkedGroup, topCount: number): string {
+  return `${g.wallets.length} of top ${topCount} wallets were funded by the same wallet (${shortAddress(g.funder)}) — together ${Math.round(g.pct)}%`
+}
+
+// Valid groups, worst first (danger > warn > ok, then by share).
+export function linkedGroups(lh: LinkedHolders | null | undefined): LinkedGroup[] {
+  if (!lh || !Array.isArray(lh.groups)) return []
+  const rank = { danger: 0, warn: 1, ok: 2 }
+  return lh.groups
+    .filter((g) => g && typeof g.pct === 'number' && Array.isArray(g.wallets) && g.wallets.length >= 2)
+    .slice()
+    .sort((a, b) => rank[linkedLevel(a)] - rank[linkedLevel(b)] || b.pct - a.pct)
+}
+
 // Holders that are not a person: liquidity pools, exchanges, burn/lock contracts.
 const NOT_A_WALLET =
-  /pool|raydium|orca|meteora|pump|binance|exchange|burn|lock|bybit|okx|coinbase|kraken|gate\.io|kucoin|jupiter|vault/i
+  /\bLP\b|pool|raydium|orca|meteora|pump|binance|exchange|burn|lock|bybit|okx|coinbase|kraken|gate\.io|kucoin|jupiter|vault/i
+
+// Known exchange hot wallets: same list as EXCHANGE_WALLETS in server/handler.mjs (the server also labels them
+// "exchange"). QA 14: Binance 9WzD…AWWM held 20% of PNUT as "Wallet 3" and showed up as a whale.
+export const EXCHANGE_WALLETS = new Set([
+  '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9', // Binance
+  '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', // Binance
+  '2ojv9BAiHUrvsm9gxDe7fJSzbNZSJcxZvf8dqmWGHG8S', // Binance
+  '3yFwqXBfZY4jBVUafQ1YEXw189y2dN3V5KQq9uzBDy1E', // Binance
+  'H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS', // Coinbase
+  'GJRs4FwHtemZ5ZE9x3FNvJ8TMwitKTh21yxdRPqn7npE', // Coinbase
+  '2AQdpHJ2JpcEgPiATUXjQxA8QmafFegfQwSLWSprPicm', // Coinbase
+  '5VCwKtCXgCJ6kit5FybXjvriW3xELsFDhYrPSqtJNmcD', // OKX
+  'AC5RDfQFmDS1deWZos921JfqscXdByf8BKHs5ACWjtW2', // Bybit
+  'FWznbcNXWQuHTawe9RxvQ2LdCENssh12dsznf4RiouN5', // Kraken
+  'BmFdpraQhkiDQE6SnfG5omcA1VwzqfXrwtNYBwWTymy6', // KuCoin
+  'u6PJ8DtQuPFnfmwHbGFULQ4u4EgjDiyYKjVEsynXq2w', // Gate.io
+  'ASTyfSima4LLAdDgoFGkgqoKowG1LZFDr9fAQrg7iaJZ', // MEXC
+  'A77HErqtfN1hLLpvZ9pCtu66FEtM8BveoaKbbMoZ4RiR', // Bitget
+])
 
 export function isPersonHolder(h: TopHolder): boolean {
+  if (h.address && EXCHANGE_WALLETS.has(h.address)) return false
   return !(h.label && NOT_A_WALLET.test(h.label))
 }
 
@@ -86,19 +177,36 @@ export type Verdict = {
   capped: boolean // true if a critical flag pulled the score down to SCORE_CAP
   provisional: boolean // very new token with little data: the score is provisional
   unknownCount: number
-  established: boolean // verified on Jupiter + 90+ days of trading + $1M+ liquidity
+  established: boolean // see isEstablished(): 90+ days of trading and Jupiter-verified $1M+ / lst / CoinGecko $100M+ cap
 }
 
 export const PENALTY: Record<Level, number> = { ok: 0, unknown: 5, warn: 12, danger: 30 }
 // A critical flag (active mint, active freeze, honeypot) keeps the score at or below this.
 export const SCORE_CAP = 35
-export const CRITICAL_IDS = ['mint', 'freeze', 'honeypot']
+// impostor: a copy of a top coin's ticker (order 17) is as bad as a honeypot for the buyer.
+export const CRITICAL_IDS = ['mint', 'freeze', 'honeypot', 'impostor']
 // Label thresholds: Looks OK >= 75; Be careful 45..74; High risk < 45 or any red flag.
 export const THRESHOLD_OK = 75
 export const THRESHOLD_CAREFUL = 45
 // "Established token": holder concentration, sell pressure and issuer authorities are informational for it.
 export const ESTABLISHED_MIN_DAYS = 90
 export const ESTABLISHED_MIN_LIQUIDITY_USD = 1_000_000
+// Second way to be established: a CoinGecko-listed coin with a $100M+ market cap and $100K+ on-chain liquidity
+// (QA 14: HNT, RENDER are top-100 coins whose DEX liquidity is below $1M). LIBRA-like crashed coins fall below it.
+export const ESTABLISHED_MIN_MCAP_USD = 100_000_000
+export const ESTABLISHED_MCAP_MIN_LIQUIDITY_USD = 100_000
+
+// Established = 90+ days of trading AND one of: verified on Jupiter with $1M+ liquidity; Jupiter "lst" tag
+// (liquid staking token); CoinGecko-listed with a $100M+ market cap and $100K+ liquidity.
+// Same rule as quickAssess() in server/handler.mjs.
+export function isEstablished(t: ScoutReport['token'], oldestPoolDays: number | null, liquidityUsd: number): boolean {
+  if (oldestPoolDays === null || oldestPoolDays < ESTABLISHED_MIN_DAYS) return false
+  if (t.jupVerified === true && liquidityUsd >= ESTABLISHED_MIN_LIQUIDITY_USD) return true
+  if (t.jupLst === true) return true
+  const fin = (x: number | null | undefined) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
+  const mcap = Math.max(fin(t.marketCapUsd), fin(t.cgMarketCapUsd))
+  return !!t.coingeckoId && mcap >= ESTABLISHED_MIN_MCAP_USD && liquidityUsd >= ESTABLISHED_MCAP_MIN_LIQUIDITY_USD
+}
 const ISSUER_NOTE =
   'Issuer can mint / freeze — normal for regulated stablecoins like USDC/PYUSD; risk is the issuer, not a rug.'
 const HOLDERS_NOTE = 'Large holders exist (treasury, exchanges, vesting are common for established tokens).'
@@ -166,17 +274,38 @@ export function assess(
     typeof t.totalReserveUsd === 'number' && Number.isFinite(t.totalReserveUsd) ? t.totalReserveUsd : null
   // Total reserve can be inflated on spam tokens, so it only counts together with Jupiter verification.
   const liquidityForEstablished = Math.max(totalReserveUsd ?? 0, liquidityUsd ?? 0)
-  const established =
-    t.jupVerified === true &&
+  const established = isEstablished(t, oldestPoolDays, liquidityForEstablished)
+  // Jupiter could not be asked right now (null) for an old token with $1M+ in its top pools: do not make its issuer
+  // controls critical on a provider hiccup (QA 14: RAY / mSOL flipped to "High risk" on a Jupiter 429).
+  const jupUnknownBig =
+    !established &&
+    t.jupVerified === null &&
     oldestPoolDays !== null &&
     oldestPoolDays >= ESTABLISHED_MIN_DAYS &&
-    liquidityForEstablished >= ESTABLISHED_MIN_LIQUIDITY_USD
+    (liquidityUsd ?? 0) >= ESTABLISHED_MIN_LIQUIDITY_USD
+  const softAuthority = established || jupUnknownBig
+  // Authority held by a program (PDA) on an old Jupiter-verified token: an emission / staking program, not a person
+  // who can print at will (QA 14: HNT — Helium's emission program; $38M cap, $285K DEX liquidity).
+  const verifiedOld = t.jupVerified === true && oldestPoolDays !== null && oldestPoolDays >= ESTABLISHED_MIN_DAYS
+  const softMint = softAuthority || (verifiedOld && t.mintAuthorityIsProgram === true)
+  const softFreeze = softAuthority || (verifiedOld && t.freezeAuthorityIsProgram === true)
+  const noteFor = (program: boolean) =>
+    established
+      ? ISSUER_NOTE
+      : program && !jupUnknownBig
+        ? 'The authority belongs to a program, not a person’s key, on an old Jupiter-verified token (typical for emission or staking programs). The risk is whoever controls that program.'
+        : 'Old token with deep liquidity, but its Jupiter verification could not be checked right now: re-check before a large buy.'
 
   const mint = yesNo(t.mintAuthority)
   checks.push(
     mint === 'yes'
-      ? established
-        ? { id: 'mint', level: 'warn', title: 'Issuer can mint more tokens', detail: ISSUER_NOTE }
+      ? softMint
+        ? {
+            id: 'mint',
+            level: 'warn',
+            title: 'Issuer can mint more tokens',
+            detail: noteFor(t.mintAuthorityIsProgram === true),
+          }
         : {
             id: 'mint',
             level: 'danger',
@@ -195,15 +324,20 @@ export function assess(
             id: 'mint',
             level: 'unknown',
             title: 'Mint authority unknown',
-            detail: 'CoinGecko has no mint authority data for this token yet.',
+            detail: 'Neither the chain nor CoinGecko gave the mint authority right now.',
           },
   )
 
   const freeze = yesNo(t.freezeAuthority)
   checks.push(
     freeze === 'yes'
-      ? established
-        ? { id: 'freeze', level: 'warn', title: 'Issuer can freeze tokens', detail: ISSUER_NOTE }
+      ? softFreeze
+        ? {
+            id: 'freeze',
+            level: 'warn',
+            title: 'Issuer can freeze tokens',
+            detail: noteFor(t.freezeAuthorityIsProgram === true),
+          }
         : {
             id: 'freeze',
             level: 'danger',
@@ -216,7 +350,7 @@ export function assess(
             id: 'freeze',
             level: 'unknown',
             title: 'Freeze authority unknown',
-            detail: 'CoinGecko has no freeze authority data for this token yet.',
+            detail: 'Neither the chain nor CoinGecko gave the freeze authority right now.',
           },
   )
 
@@ -237,6 +371,36 @@ export function assess(
     })
   }
 
+  // Impostor: the ticker of a top CoinGecko coin on a different address (order 17). Fake $USDC / $JUP / $SKR tokens
+  // are the main trap for new users. A Jupiter-verified token with a shared ticker is a warning, not a red flag.
+  const imp = t.impostorOf
+  if (imp && typeof imp.symbol === 'string' && imp.symbol) {
+    const rank =
+      typeof imp.marketCapRank === 'number'
+        ? ` (#${imp.marketCapRank} by market cap)`
+        : imp.source === 'jupiter'
+          ? ', a token verified on Jupiter'
+          : ''
+    const real = imp.realMint
+      ? `The real ${imp.name} on Solana is ${shortAddress(imp.realMint)}.`
+      : `${imp.name} has no official token on Solana, so any $${imp.symbol} here is someone else’s token.`
+    checks.push(
+      t.jupVerified === true
+        ? {
+            id: 'impostor',
+            level: 'warn',
+            title: `Same ticker as ${imp.name} ($${imp.symbol}), different token`,
+            detail: `This token uses the ticker of ${imp.name}${rank} but has a different address. It is verified on Jupiter, so it is probably a separate project — make sure it is the one you want. ${real}`,
+          }
+        : {
+            id: 'impostor',
+            level: 'danger',
+            title: `Not the real $${imp.symbol} — the real one has a different address`,
+            detail: `This token copies the ticker of ${imp.name}${rank}, but its address is different. ${real} Check the address before you buy.`,
+          },
+    )
+  }
+
   // Token-2022 extensions (optional field from the proxy).
   const exts = Array.isArray(t.token2022Extensions) ? t.token2022Extensions.filter((e) => typeof e === 'string') : null
   if (exts) {
@@ -251,6 +415,17 @@ export function assess(
       const d = T22_DANGER[n]
       if (d && !shown.has(n)) {
         shown.add(n)
+        // PYUSD: the hook extension is there but no program is set — nothing runs today, the issuer can enable one.
+        if (n === 'transferHook' && t.transferHookProgramId === null) {
+          checks.push({
+            id: 't22-transferHook',
+            level: 'warn',
+            title: 'Issuer can add a transfer hook',
+            detail:
+              'Token-2022 transfer hook is configured but no program is set, so transfers run no custom code today. The issuer can enable one later and use it to block transfers.',
+          })
+          continue
+        }
         checks.push(
           verifiedIssuer
             ? { id: `t22-${n}`, level: 'warn', title: `${d.title} (verified issuer)`, detail: d.detail + issuerNote }
@@ -331,22 +506,42 @@ export function assess(
         detail: 'These Token-2022 extensions are informational and do not let the issuer take or block your tokens.',
       })
     }
+  } else if (t.token2022Extensions === null) {
+    // The server could not read the mint from the chain (RPC timeout): say so instead of silently dropping the check
+    // that catches permanent delegate / transfer hook / pausable traps (QA 14).
+    checks.push({
+      id: 't22',
+      level: 'unknown',
+      title: 'Token program check unavailable',
+      detail:
+        'The token’s on-chain settings (Token-2022 extensions that can block or take tokens) could not be read right now. Re-check in a minute.',
+    })
   }
 
-  if (t.top10Pct !== null) {
-    const p = t.top10Pct
+  // CoinGecko's top-10 share counts pools too. Fresh tokens have no CoinGecko figure at all, so for them we use the
+  // share of person wallets only (top10ExPoolsPct): the pool or bonding curve holding 50-99% of a pump token cannot
+  // dump on you, the wallets can. Same thresholds.
+  // When the server has the top-10 list it also gives the person-wallet share for CoinGecko-listed holders: pools, LP,
+  // program accounts, burn and exchange wallets are taken out (QA 14: MICHI "72.8%" of which 55.6% was the LP).
+  const exPoolsNum =
+    typeof t.top10ExPoolsPct === 'number' && Number.isFinite(t.top10ExPoolsPct) ? t.top10ExPoolsPct : null
+  const exPools = exPoolsNum !== null && (t.top10Pct === null || (t.topHolders?.length ?? 0) > 0) ? exPoolsNum : null
+  const exShown = exPools !== null && (t.top10Pct === null || Math.abs(t.top10Pct - exPools) >= 0.5)
+  if (t.top10Pct !== null || exPools !== null) {
+    const p = exPools ?? t.top10Pct ?? 0
     checks.push({
       id: 'holders',
       level: established ? 'ok' : p > 70 ? 'danger' : p > 45 ? 'warn' : 'ok',
-      title: `Top 10 wallets hold ${p.toFixed(1)}%`,
+      title: `Top 10 wallets hold ${p.toFixed(1)}%${exShown ? ' (pools excluded)' : ''}`,
       detail:
-        established && p > 45
+        (established && p > 45
           ? HOLDERS_NOTE
           : p > 70
             ? 'A few wallets control most of the supply and can crash the price by selling.'
             : p > 45
               ? 'Supply is fairly concentrated; large holders can move the price.'
-              : 'Supply is spread across many holders.',
+              : 'Supply is spread across many holders.') +
+        (exShown ? ' Liquidity pools, program accounts, burn and exchange wallets are not counted.' : ''),
     })
   } else {
     checks.push({
@@ -384,7 +579,9 @@ export function assess(
     checks.push({
       id: 'liquidity',
       level: liq < 10_000 ? 'danger' : liq < 100_000 ? 'warn' : 'ok',
-      title: `Liquidity ${money(liquidityUsd)} in top pools${showTotal ? ` · ${money(totalReserveUsd)} total` : ''}`,
+      // "across N pools": the number matches the pool list the report shows (QA 12 B6: "$431.7K in top pools" next to
+      // a list of 3 pools read as a mismatch).
+      title: `Liquidity ${money(liquidityUsd)} across ${r.pools.length} pool${r.pools.length === 1 ? '' : 's'}${showTotal ? ` · ${money(totalReserveUsd)} in all pools` : ''}`,
       detail:
         liq < 10_000
           ? 'Very thin liquidity: even a small sale moves the price a lot, and the pool can be drained.'
@@ -392,6 +589,65 @@ export function assess(
             ? 'Moderate liquidity: larger trades will have noticeable price impact.'
             : 'Deep enough liquidity for normal-size trades.',
     })
+  }
+
+  // Sell check (order 17): a Jupiter quote for selling ~$100 of the token. Static flags miss honeypots whose pools
+  // simply will not buy the token back. No data -> not shown. Without pools the market price behind the $100 is not
+  // reliable and "No trading pools found" already says it all, so the check is shown only for tokens with pools.
+  const sc = t.sellCheck
+  if (sc && typeof sc.routable === 'boolean' && r.pools.length) {
+    const impact =
+      typeof sc.priceImpactPct === 'number' && Number.isFinite(sc.priceImpactPct) ? sc.priceImpactPct : null
+    // What you lose on $100 including fees: catches pools that eat the sale even when the impact estimate says 0.
+    const inUsd = typeof sc.inUsd === 'number' && sc.inUsd > 0 ? sc.inUsd : null
+    const outUsd = typeof sc.outUsd === 'number' && Number.isFinite(sc.outUsd) ? sc.outUsd : null
+    const lossPct = inUsd !== null && outUsd !== null ? Math.max(0, (1 - outUsd / inUsd) * 100) : null
+    // Two estimates: Jupiter's price impact and the actual loss (USDC back vs the market value sent). Jupiter reports
+    // 100% impact on fresh pump.fun curves while the quote returns $93 of $100, and the market price lags on fast
+    // tokens, so the smaller one is used — unless the loss is extreme (>50%, tax-like), then the loss counts.
+    const worst =
+      lossPct !== null && lossPct > 50
+        ? Math.max(impact ?? 0, lossPct)
+        : impact !== null && lossPct !== null
+          ? Math.min(impact, lossPct)
+          : (impact ?? lossPct ?? 0)
+    const pctText = (p: number) => (p >= 10 ? `${Math.round(p)}%` : `${Number(p.toFixed(1))}%`)
+    if (!sc.routable) {
+      // Jupiter indexes brand-new pump.fun tokens with a delay (seen live: no route at minute 5, a route at minute 15),
+      // so for a pool under 2 hours old "no route" is a warning, not proof of a honeypot.
+      const fresh = oldestPoolDays === null || oldestPoolDays < 2 / 24
+      checks.push(
+        fresh && !established
+          ? {
+              id: 'sell',
+              level: 'warn',
+              title: 'No sell route yet — Jupiter may not have indexed this new token',
+              detail:
+                'Jupiter found no way to sell this token for USDC. The pool is under 2 hours old and new tokens often appear in Jupiter a few minutes later, but it can also mean the token cannot be sold. Check again before buying.',
+            }
+          : {
+              id: 'sell',
+              level: established ? 'warn' : 'danger',
+              title: 'No sell route found — you may not be able to sell',
+              detail:
+                'Jupiter, which routes across all major Solana DEXes, found no way to sell this token for USDC right now. Buying may work while selling does not — the classic honeypot.',
+            },
+      )
+    } else if (worst > SELL_IMPACT_WARN_PCT) {
+      checks.push({
+        id: 'sell',
+        level: established ? 'ok' : 'warn',
+        title: `Selling $100 moves the price ${pctText(worst)}`,
+        detail: `A $100 sale through Jupiter${outUsd !== null ? ` would return about ${money(outUsd)}` : ''}. Thin pools make it costly to get out, and larger sales lose even more.`,
+      })
+    } else {
+      checks.push({
+        id: 'sell',
+        level: 'ok',
+        title: `Sellable: ${money(inUsd ?? 100)} → ${outUsd !== null ? money(outUsd) : 'quote found'} via Jupiter`,
+        detail: `Jupiter found a route to sell $100 of this token for USDC, losing about ${pctText(worst)} to price impact and fees. Checked at the time of this report.`,
+      })
+    }
   }
 
   if (oldestPoolDays !== null) {
@@ -512,6 +768,36 @@ export function assess(
     })
   }
 
+  // Linked holders: several top wallets funded by one wallet are likely one person (shown only with data).
+  const lh = t.linkedHolders
+  if (lh && Array.isArray(lh.groups) && typeof lh.checked === 'number' && lh.checked > 0) {
+    const topCount = t.topHolders?.length || 10
+    const worst = linkedGroups(lh)[0]
+    if (!worst) {
+      checks.push({
+        id: 'linked',
+        level: 'ok',
+        title: `Top holders are funded independently (${lh.partial && lh.people ? `${lh.checked} of ${lh.people}` : lh.checked} checked)`,
+        detail: 'None of the checked top-10 wallets got their first SOL from the same wallet (exchanges are ignored).',
+      })
+    } else {
+      // Old Jupiter-verified project: a group that is "danger" only by its wallet count (under 20% together) is
+      // usually team / treasury wallets (QA 14: HNT, 6 Helium wallets with 19%) -> warning, not a red flag.
+      const lvl0 = linkedLevel(worst)
+      const lvl = verifiedOld && lvl0 === 'danger' && worst.pct < LINKED_DANGER_PCT ? 'warn' : lvl0
+      checks.push({
+        id: 'linked',
+        level: established ? 'ok' : lvl,
+        title: linkedLine(worst, topCount),
+        detail: established
+          ? `Information only for an established token: shared funding is common for team, treasury and market-maker wallets.`
+          : lvl === 'ok'
+            ? 'A small group of top wallets got their first SOL from one wallet. Probably one owner, but their share is small.'
+            : 'These wallets got their first SOL from one wallet, so they are probably one person. Their combined share can be dumped at once, even if each wallet looks small.',
+      })
+    }
+  }
+
   if (r.trades && r.trades.count >= 20) {
     const total = r.trades.buyUsd + r.trades.sellUsd
     const sellShare = total > 0 ? r.trades.sellUsd / total : 0
@@ -550,7 +836,11 @@ export function assess(
   const scored: Check[] = checks.map((c) => ({
     ...c,
     penalty: PENALTY[c.level],
-    ...(c.level === 'danger' && CRITICAL_IDS.includes(c.id) ? { critical: true } : {}),
+    ...(c.level === 'danger' &&
+    CRITICAL_IDS.includes(c.id) &&
+    !(c.id === 'impostor' && t.impostorOf?.source === 'jupiter')
+      ? { critical: true }
+      : {}),
   }))
   const rawScore = Math.max(0, Math.min(100, 100 - scored.reduce((s, c) => s + c.penalty, 0)))
   const criticals = scored.filter((c) => c.critical)
@@ -571,7 +861,7 @@ export function assess(
       ? `${criticals.length ? 'Critical: ' : ''}${dangers.length} serious red flag${dangers.length > 1 ? 's' : ''}: ${dangers
           .slice()
           .sort((a, b) => Number(!!b.critical) - Number(!!a.critical))
-          .map((d) => d.title.toLowerCase())
+          .map((d) => (d.id === 'linked' ? d.title : d.title.toLowerCase())) // keep the funder address case
           .join('; ')}.`
       : label === 'Be careful'
         ? 'No critical red flags, but some warning signs. Size your position carefully.'
