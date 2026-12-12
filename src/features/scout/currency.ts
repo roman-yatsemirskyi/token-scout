@@ -4,17 +4,24 @@ import { atom } from 'nanostores'
 
 import { SCOUT_API } from './api'
 
-export const CURRENCIES = ['usd', 'eur', 'uah', 'gbp', 'pln', 'try', 'inr', 'brl', 'ngn', 'jpy'] as const
+export const CURRENCIES = ['usd', 'eur', 'gbp', 'jpy', 'cny', 'inr', 'brl', 'try', 'pln', 'uah', 'ngn', 'sol', 'btc', 'eth'] as const
 export type Currency = (typeof CURRENCIES)[number]
+
+// Crypto units are shown as a suffix ("12.4 SOL"), fiat as a prefix symbol.
+const CRYPTO: Partial<Record<Currency, string>> = { btc: 'BTC', eth: 'ETH', sol: 'SOL' }
 
 const SYMBOL: Record<Currency, string> = {
   brl: 'R$',
+  btc: '',
+  cny: 'CN¥',
+  eth: '',
   eur: '€',
   gbp: '£',
   inr: '₹',
   jpy: '¥',
   ngn: '₦',
   pln: 'zł',
+  sol: '',
   try: '₺',
   uah: '₴',
   usd: '$',
@@ -46,13 +53,26 @@ export function useMoney() {
     format(usdValue: number | null | undefined) {
       if (usdValue === null || usdValue === undefined) return 'n/a'
       const n = usdValue * k
-      const s = SYMBOL[cur]
-      if (n >= 1e9) return `${s}${(n / 1e9).toFixed(2)}B`
-      if (n >= 1e6) return `${s}${(n / 1e6).toFixed(2)}M`
-      if (n >= 1e3) return `${s}${(n / 1e3).toFixed(1)}K`
-      if (n >= 1) return `${s}${n.toFixed(2)}`
-      if (n === 0) return `${s}0`
-      return `${s}${n.toPrecision(3)}`
+      const unit = CRYPTO[cur]
+      const num = (v: number) => {
+        if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`
+        if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`
+        if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`
+        if (v >= 1) return v.toFixed(2)
+        if (v === 0) return '0'
+        if (v >= 0.0001) return v.toPrecision(3)
+        // Tiny prices: 0.0000000331 -> "0.0₇331" (count of zeros as a subscript, the usual crypto notation)
+        let zeros = Math.floor(-Math.log10(v))
+        let n3 = Math.round(v * 10 ** (zeros + 3))
+        if (n3 >= 1000) {
+          zeros -= 1
+          n3 = Math.round(n3 / 10)
+        }
+        const digits = String(n3).replace(/0+$/, '') || '0'
+        const sub = String(zeros).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)])
+        return `0.0${sub}${digits}`
+      }
+      return unit ? `${num(n)} ${unit}` : `${SYMBOL[cur]}${num(n)}`
     },
   }
 }

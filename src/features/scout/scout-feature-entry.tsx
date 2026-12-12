@@ -14,6 +14,7 @@ import { extractAddress } from './api'
 import { CURRENCIES, currencyStore } from './currency'
 import { ScoutFeatureQr } from './scout-feature-qr'
 import { ScoutFeatureWalletCheck } from './scout-feature-wallet-check'
+import { ScoutFeatureWatchlist } from './scout-feature-watchlist'
 import { LEVEL_COLOR, ScoutUiAttribution } from './scout-ui'
 import { recentScans } from './scout-store'
 
@@ -113,6 +114,8 @@ export function ScoutFeatureEntry() {
           ))}
         </View>
       </View>
+
+      <ScoutFeatureWatchlist onOpen={open} />
 
       {recent.length ? (
         <View className="gap-2">
