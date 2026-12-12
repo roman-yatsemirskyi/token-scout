@@ -72,3 +72,14 @@ export function updateWatch(address: string, score: number, label: string) {
   const next = { ...w, prevScore: changed ? w.lastScore : w.quick ? null : w.prevScore, lastScore: score, lastLabel: label, checkedAt: Date.now(), quick: false }
   watchlist.set([...list.slice(0, i), next, ...list.slice(i + 1)])
 }
+
+// Test helper for watchlist alerts: overwrite the stored result so the next check sees a drop.
+// Reached only through the hidden deep link token-scout://settings/alert-test (see the 08-native report).
+export function setWatchBaseline(address: string, score: number, label: string) {
+  const list = watchlist.get()
+  const i = list.findIndex((w) => w.address === address)
+  if (i < 0) return false
+  const next = { ...list[i], lastScore: score, lastLabel: label, prevScore: null, quick: false }
+  watchlist.set([...list.slice(0, i), next, ...list.slice(i + 1)])
+  return true
+}

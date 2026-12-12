@@ -6,12 +6,14 @@ import { Card } from 'heroui-native/card'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native'
 
+import { applyCheckResult } from '@/features/alerts/alerts'
+
 import { fetchReport } from './api'
 import { useMoney } from './currency'
 import { assess, type Level } from './risk'
 import { timeAgo } from './scout-feature-radar'
 import { LEVEL_COLOR } from './scout-ui'
-import { toggleWatch, updateWatch, watchlist, type WatchItem } from './watchlist-store'
+import { toggleWatch, watchlist, type WatchItem } from './watchlist-store'
 
 const PARALLEL = 3
 
@@ -55,7 +57,8 @@ export function ScoutFeatureWatchlist({ onOpen }: { onOpen: (address: string) =>
           const report = await fetchReport(address)
           queryClient.setQueryData(['scout-report', address], report)
           const v = assess(report, new Date(), money.format)
-          updateWatch(address, v.score, v.label)
+          // Same comparison as the background task: alerts on a drop of >= 10 or a worse rating.
+          await applyCheckResult(address, v)
         } catch {
           errors++
         }

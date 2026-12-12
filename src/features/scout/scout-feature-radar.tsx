@@ -5,13 +5,13 @@ import { useIsFocused, useRouter } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { useEffect, useState } from 'react'
-import { AppState, FlatList, Image, Linking, Pressable, RefreshControl, Text, View } from 'react-native'
+import { AppState, FlatList, Image, Pressable, RefreshControl, Text, View } from 'react-native'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
 import { SCOUT_API } from './api'
 import { useMoney } from './currency'
-import { LEVEL_COLOR } from './scout-ui'
+import { LEVEL_COLOR, ScoutUiAttribution } from './scout-ui'
 import { toggleWatch, watchlist } from './watchlist-store'
 
 export type RadarKind = 'trending' | 'new'
@@ -143,13 +143,7 @@ export function ScoutFeatureRadar() {
     </View>
   )
 
-  const footer = (
-    <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://www.coingecko.com/en/api')}>
-      <Text className="py-4 text-center text-xs text-neutral-500">
-        Data: <Text className="font-semibold text-[#8DC63F]">CoinGecko</Text> onchain API
-      </Text>
-    </Pressable>
-  )
+  const footer = <ScoutUiAttribution />
 
   let empty: React.ReactElement
   if (query.isLoading) {

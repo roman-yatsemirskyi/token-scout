@@ -41,6 +41,7 @@ export default function SettingsLayout() {
           title: 'Cluster',
         }}
       />
+      <Stack.Screen name="alert-test" options={{ title: 'Alert test' }} />
     </Stack>
   )
 }

@@ -11,7 +11,8 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "package": "com.anonymous.token_scout",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 2
     },
     "experiments": {
       "reactCompiler": true,
@@ -56,7 +57,24 @@
         {
           "faceIDPermission": "Confirm it's you before your wallet signs."
         }
-      ]
+      ],
+      [
+        "expo-share-intent",
+        {
+          "androidIntentFilters": [
+            "text/*"
+          ],
+          "disableIOS": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#208AEF",
+          "icon": "./assets/images/android-icon-monochrome.png"
+        }
+      ],
+      "expo-background-task"
     ],
     "scheme": "token-scout",
     "slug": "token-scout",
@@ -64,6 +82,7 @@
     "web": {
       "favicon": "./assets/images/favicon.png",
       "output": "static"
-    }
+    },
+    "version": "1.2.0"
   }
 }

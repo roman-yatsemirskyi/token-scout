@@ -3,6 +3,8 @@ import { Stack } from 'expo-router/stack'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
 
+export const unstable_settings = { initialRouteName: 'index' }
+
 export default function ScoutLayout() {
   const { foregroundColor, navigationHeaderOptions, tintColor } = useTheme()
 

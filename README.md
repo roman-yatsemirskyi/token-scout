@@ -6,6 +6,17 @@ Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobil
 
 **⬇ Download the APK:** [TokenScout.apk (v1.1.0)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.1.0/TokenScout.apk) — Android, arm64.
 
+### For judges — test it in 60 seconds
+
+1. Install the APK on an Android phone (Seeker or any Android 10+). No account, no API key.
+2. **Scout** tab → paste `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263` (BONK) → a full risk report in ~2 s. Try any fresh token from the **Radar** tab to see red flags.
+3. **Connect & sign:** tap **Connect Wallet** and approve in your wallet (Seed Vault on Seeker; on other phones any Mobile Wallet Adapter wallet, e.g. Phantom, Solflare or the Solana Mobile *fakewallet* sample). Then on any report tap **Sign verdict (free)** — fingerprint / screen-lock check → wallet signs the text. Nothing is ever transferred.
+4. **Scout** tab → **Check my whole wallet** → **Scan my tokens** ranks every holding of the connected wallet riskiest-first (read-only, nothing is signed).
+
+| Clean token | Rug-pull risk | Radar | Why this score |
+|---|---|---|---|
+| ![BONK report](docs/screenshots/1-report-bonk.png) | ![High-risk report](docs/screenshots/2-report-high-risk.png) | ![Radar](docs/screenshots/3-radar.png) | ![Why this score](docs/screenshots/4-why-this-score.png) |
+
 ---
 
 ## The problem
@@ -19,6 +30,8 @@ Most new Solana tokens are traps: supply that can be printed, tokens that can be
 | **Check any token** | Paste an address or any link that contains one — or scan a QR code with the camera. In ~2 seconds you get a 0–100 safety score, a verdict (*Looks OK / Be careful / High risk*) and every red flag explained in one plain sentence. |
 | **Radar** | A live feed of trending and brand-new Solana pools from CoinGecko, each already scored for rug-pull risk with its top reasons (thin liquidity, pool minutes old, mint authority active, whales). Tap any row for the full report. You no longer need to find a token first — Token Scout finds the risky ones for you. |
 | **Watchlist** | Star any token (from a report or from Radar). One tap re-checks them all and shows how the score moved, e.g. *78 → 41* in red. Stored only on the device. |
+| **Watchlist alerts** | Token Scout re-checks your starred tokens in the background (Android WorkManager, every ~15 min) and sends a notification when a score drops by 10+ or the verdict gets worse — e.g. *BEAT: 99 → 70 · High risk*. Tap it → the full report. One alert per change, no spam; switch off in Settings. |
+| **Share to Token Scout** | In X, Telegram, a browser or a wallet, tap *Share* on any DEX Screener, pump.fun, Jupiter, Solscan, Birdeye or GeckoTerminal link → Token Scout opens the report. Pool links are resolved to the token automatically. |
 | **Check before you buy** | "Buy on Jupiter" opens the swap in Jupiter only after the check. High-risk tokens get an explicit *"Are you sure?"* first. Token Scout never touches funds. |
 | **Share verdict** | Send the score and the top red flags to a friend or a Telegram group in one tap. |
 | **Check my whole wallet** | Connect with Mobile Wallet Adapter. Token Scout reads your token accounts (read-only, nothing is signed) and ranks every holding riskiest-first, with its value. |
@@ -27,7 +40,7 @@ Most new Solana tokens are traps: supply that can be printed, tokens that can be
 | **Your currency** | Prices and values in 14 currencies: USD, EUR, GBP, JPY, CNY, INR, BRL, TRY, PLN, UAH, NGN — and SOL, BTC, ETH (rates from CoinGecko). |
 | **Seeker native** | Shows your `.skr` name and Seeker Genesis Token status when you connect. |
 
-### Red flags we check (all from CoinGecko onchain data)
+### Red flags we check (CoinGecko onchain data + Solana RPC + Jupiter verification)
 
 - Mint authority still active → supply can be printed
 - Freeze authority active → your tokens can be locked
@@ -40,16 +53,30 @@ Most new Solana tokens are traps: supply that can be printed, tokens that can be
 - Age of the oldest pool
 - Sell vs buy volume in the latest trades
 - 24h price crash
+- **Token-2022 extensions**: permanent delegate, transfer hook, pausable, non-transferable, frozen-by-default, transfer fee (via Solana RPC)
+- **Mutable metadata** on young, unverified tokens
+- **Verified on Jupiter** (information only)
 - CoinGecko trust score
 
-## CoinGecko data at the core
+### How the score works (open methodology)
+
+Every check is shown in the app with the points it took off — no hidden weights.
+
+- Start at **100**. Each **red flag −30**, **warning −12**, **no data −5**, passed 0.
+- **Looks OK**: 75+ and no red flags · **Be careful**: 45–74 · **High risk**: below 45 or any red flag.
+- **Critical cap**: active mint authority, active freeze authority or a honeypot flag keep the score at **35 or lower**, whatever else looks good.
+- **Established tokens** (verified on Jupiter **and** trading 90+ days **and** $1M+ liquidity across all pools): holder concentration, sell pressure and issuer mint/freeze become informational (e.g. USDC, PYUSD — the risk there is the issuer, not a rug). Honeypot is never softened.
+- **New tokens with little data** (under 24 h, 3+ checks without data) get a *provisional* banner instead of a false "safe".
+- A good score is not a guarantee: bundled / linked wallets are not checked yet (see Roadmap).
+
+## How Coingecko API is used
 
 Every screen is driven by the CoinGecko onchain API, through a small proxy so **no API key ships in the APK**:
 
 | Endpoint | Used for |
 |---|---|
 | `/onchain/networks/solana/tokens/{address}/info` | mint & freeze authority, honeypot, holders distribution, developer share, trust score |
-| `/onchain/networks/solana/tokens/{address}` | price, market cap / FDV |
+| `/onchain/networks/solana/tokens/{address}` | price, market cap / FDV, total liquidity across all pools (for the "established token" rule) |
 | `/onchain/networks/solana/tokens/{address}/pools` | liquidity, pool age, 24h buys/sells, price change |
 | `/onchain/networks/solana/pools/{pool}/trades` | recent buy vs sell pressure |
 | `/onchain/networks/solana/pools/{pool}` | locked liquidity percentage |
@@ -59,11 +86,13 @@ Every screen is driven by the CoinGecko onchain API, through a small proxy so **
 
 CoinGecko is credited on every screen that shows its data, with a link to the source.
 
-## Solana integration
+## How Solana Mobile is used
 
 - **Mobile Wallet Adapter** (via `@wallet-ui/react-native-kit`): connect, sign and send.
 - **Read-only portfolio scan**: `getTokenAccountsByOwner` on mainnet for both the Token and Token-2022 programs.
 - **Memo program**: the signed verdict is written onchain.
+- **Token-2022 & Metaplex metadata** (proxy, Solana RPC `getAccountInfo`): extensions like permanent delegate / transfer hook / transfer fee and whether metadata can still change.
+- **Android-native**: system *Share* target, background re-checks with WorkManager, local notifications, fingerprint / screen-lock before signing.
 - **Seeker**: `.skr` primary domain and Seeker Genesis Token detection.
 
 ## Security by design
@@ -107,13 +136,12 @@ Scaffolded from the official Solana Mobile template (`npx solana-mobile@latest c
 
 ## Roadmap
 
-1. **Alerts** — a push notification when a token you hold develops a new red flag (dev wallet starts selling, liquidity pulled).
-2. **Share-to-check** — tap *Share* on any token link in X or a wallet → instant report.
-3. **Home-screen widget** with your wallet's risk score.
-4. **Safe swap** — Jupiter swap that re-checks the token you are buying and blocks high-risk ones.
-5. **Address check** before you send funds (fresh / flagged / look-alike addresses).
-6. **Solana dApp Store** release for Seeker.
-7. **Pro tier** paid in USDC via Solana Pay: deep holder analysis, insider clustering, alerts.
+1. **Bundle & sniper detection** for pools under 24 h, and **linked top holders** (wallets funded from one source) — the #1 gap users report in every scanner.
+2. **Home-screen widget** with your wallet's risk score.
+3. **Safe swap** — Jupiter swap that re-checks the token you are buying and blocks high-risk ones.
+4. **Address check** before you send funds (fresh / flagged / look-alike addresses).
+5. **Solana dApp Store** release for Seeker.
+6. **Pro tier** paid in USDC via Solana Pay: deep holder analysis, insider clustering.
 
 ---
 

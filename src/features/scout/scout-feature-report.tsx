@@ -20,7 +20,9 @@ import { rememberScan } from './scout-store'
 import {
   ScoutUiAttribution,
   ScoutUiCheckRow,
+  ScoutUiProvisionalBanner,
   ScoutUiScoreBadge,
+  ScoutUiScoreExplain,
   ScoutUiSection,
   ScoutUiStarButton,
   ScoutUiTopHolders,
@@ -70,6 +72,9 @@ export function ScoutFeatureReport({ address }: { address: string }) {
   }
 
   const t = report.token
+  const checkedMs = Number.isFinite(Date.parse(report.fetchedAt)) ? Date.parse(report.fetchedAt) : query.dataUpdatedAt
+  const checkedAt = new Date(checkedMs)
+  const hhmm = `${String(checkedAt.getHours()).padStart(2, '0')}:${String(checkedAt.getMinutes()).padStart(2, '0')}`
   return (
     <ShellUiPage>
       <View className="flex-row items-center gap-3 pt-2">
@@ -101,6 +106,19 @@ export function ScoutFeatureReport({ address }: { address: string }) {
       </View>
 
       <ScoutUiScoreBadge label={verdict.label} level={verdict.level} score={verdict.score} />
+      <Text className="text-center text-xs text-neutral-500">
+        {`Checked ${hhmm} · `}
+        <Text
+          accessibilityRole="button"
+          className="font-semibold text-blue-600"
+          onPress={() => {
+            if (!query.isFetching) void query.refetch()
+          }}
+        >
+          {query.isFetching ? 'Checking…' : 'Re-check'}
+        </Text>
+      </Text>
+      {verdict.provisional ? <ScoutUiProvisionalBanner /> : null}
       <Text className="text-center text-base leading-6 text-neutral-700 dark:text-neutral-300">{verdict.summary}</Text>
 
       <ScoutFeatureActions report={report} verdict={verdict} />
@@ -110,6 +128,8 @@ export function ScoutFeatureReport({ address }: { address: string }) {
           <ScoutUiCheckRow check={c} key={c.id} />
         ))}
       </ScoutUiSection>
+
+      <ScoutUiScoreExplain verdict={verdict} />
 
       {report.pools.length ? (
         <ScoutUiSection title="Where it trades">
@@ -138,6 +158,10 @@ export function ScoutFeatureReport({ address }: { address: string }) {
       {t.topHolders?.length ? <ScoutUiTopHolders holders={t.topHolders} /> : null}
 
       <ScoutFeatureRecord memo={memoFor(report, verdict)} />
+
+      <Text className="text-center text-xs leading-5 text-neutral-500">
+        A good score is not a guarantee. Bundled or linked wallets are not checked yet.
+      </Text>
 
       <ScoutUiAttribution address={t.address} />
     </ShellUiPage>
