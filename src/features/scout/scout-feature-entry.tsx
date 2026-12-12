@@ -12,6 +12,7 @@ import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 
 import { extractAddress } from './api'
 import { CURRENCIES, currencyStore, useMoney } from './currency'
+import { ScoutFeatureClipboard } from './scout-feature-clipboard'
 import { ScoutFeatureQr } from './scout-feature-qr'
 import { ScoutFeatureWalletCheck } from './scout-feature-wallet-check'
 import { ScoutFeatureWatchlist } from './scout-feature-watchlist'
@@ -64,6 +65,8 @@ export function ScoutFeatureEntry() {
           explains them in plain words.
         </Text>
       </View>
+
+      <ScoutFeatureClipboard onOpen={open} />
 
       <Card className="w-full p-4">
         <Card.Body className="gap-3">

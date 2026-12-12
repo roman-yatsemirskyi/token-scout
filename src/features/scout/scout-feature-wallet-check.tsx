@@ -2,8 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { useRouter } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { type Address, isAddress } from '@solana/kit'
+import { Input } from 'heroui-native/input'
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, Share, Text, View } from 'react-native'
 
 import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
@@ -14,14 +16,29 @@ import { friendlyError } from './api'
 import { useMoney } from './currency'
 import { LEVEL_COLOR, ScoutUiSection } from './scout-ui'
 import { navigateOnce } from './scout-store'
-import { useWalletCheck } from './wallet-check'
+import { type CheckedHolding, useWalletCheck } from './wallet-check'
 
 // One tap: check every token in the connected wallet and show the dangerous ones first.
 export function ScoutFeatureWalletCheck() {
   const wallet = useMobileWallet()
   const [run, setRun] = useState(false)
-  const owner = wallet.account?.address
+  const [other, setOther] = useState<Address | null>(null)
+  const [otherText, setOtherText] = useState('')
+  const [otherError, setOtherError] = useState<string | null>(null)
+  const mine = wallet.account?.address
+  const owner = other ?? mine
   const check = useWalletCheck(owner, run)
+
+  function checkOther() {
+    const v = otherText.trim()
+    if (!isAddress(v)) {
+      setOtherError('That does not look like a Solana wallet address.')
+      return
+    }
+    setOtherError(null)
+    setOther(v)
+    setRun(true)
+  }
   const money = useMoney()
   const router = useRouter()
 
@@ -56,9 +73,7 @@ export function ScoutFeatureWalletCheck() {
             <Text className="py-2 text-neutral-500">No tokens with a balance in this wallet on mainnet.</Text>
           ) : (
             <View className="gap-1">
-              <Text className="pb-1 text-sm text-neutral-500">
-                {check.data.filter((h) => h.verdict?.level === 'danger').length} high-risk of {check.data.length} tokens
-              </Text>
+              <RiskSummary data={check.data} format={money.format} owner={owner} self={!other} />
               {check.data.map((h) => (
                 <Pressable
                   accessibilityRole="button"
@@ -89,7 +104,98 @@ export function ScoutFeatureWalletCheck() {
           )}
         </>
       )}
+      <View className="gap-2 pt-4">
+        <Text className="text-sm text-neutral-600 dark:text-neutral-400">
+          {other ? `Checking ${ellipsify(other, 4)}. ` : ''}Or check any wallet by its address — before you copy its
+          trades or take a tip from it. Read-only.
+        </Text>
+        <Input
+          autoCapitalize="none"
+          autoCorrect={false}
+          onChangeText={(v) => {
+            setOtherText(v)
+            setOtherError(null)
+          }}
+          onSubmitEditing={checkOther}
+          placeholder="Any wallet address"
+          returnKeyType="search"
+          value={otherText}
+        />
+        {otherError ? <Text className="text-sm text-red-600">{otherError}</Text> : null}
+        <View className="flex-row gap-2">
+          <Button className="flex-1" isDisabled={!otherText.trim()} onPress={checkOther} variant="outline">
+            Check this wallet
+          </Button>
+          {other && mine ? (
+            <Button
+              onPress={() => {
+                setOther(null)
+                setOtherText('')
+              }}
+              variant="ghost"
+            >
+              My wallet
+            </Button>
+          ) : null}
+        </View>
+      </View>
     </ScoutUiSection>
+  )
+}
+
+// The headline judges and users remember: how much money sits in high-risk tokens.
+function RiskSummary({
+  data,
+  format,
+  owner,
+  self,
+}: {
+  data: CheckedHolding[]
+  format: (usd: number | null | undefined) => string
+  owner: string
+  self: boolean
+}) {
+  const danger = data.filter((h) => h.verdict?.level === 'danger')
+  const atRisk = danger.reduce((sum, h) => sum + (h.valueUsd ?? 0), 0)
+  const total = data.reduce((sum, h) => sum + (h.valueUsd ?? 0), 0)
+  const bad = danger.length > 0
+  const color = bad ? LEVEL_COLOR.danger : LEVEL_COLOR.ok
+  const whose = self ? 'my wallet' : `wallet ${ellipsify(owner, 4)}`
+  const message = bad
+    ? `Token Scout checked ${whose}: ${danger.length} of ${data.length} tokens are high-risk — ${format(atRisk)} at risk (${danger
+        .slice(0, 3)
+        .map((h) => (h.report?.token.symbol ? `$${h.report.token.symbol}` : ellipsify(h.mint, 4)))
+        .join(', ')}). Check yours before you ape. Data: CoinGecko API.`
+    : `Token Scout checked ${whose}: no high-risk tokens among ${data.length}. Check yours before you ape. Data: CoinGecko API.`
+  return (
+    <View className="mb-2 gap-1 rounded-2xl border p-4" style={{ backgroundColor: `${color}14`, borderColor: color }}>
+      <View className="flex-row items-center gap-2">
+        <Ionicons color={color} name={bad ? 'warning' : 'shield-checkmark'} size={22} />
+        <Text className="text-sm font-semibold uppercase" style={{ color }}>
+          {bad ? 'Money at risk' : 'No high-risk tokens'}
+        </Text>
+      </View>
+      {bad ? (
+        <Text accessibilityRole="header" className="text-4xl font-extrabold" style={{ color }}>
+          {format(atRisk)}
+        </Text>
+      ) : null}
+      <Text className="text-sm text-neutral-700 dark:text-neutral-300">
+        {bad
+          ? `in ${danger.length} high-risk of ${data.length} tokens · ${format(total)} checked`
+          : `${data.length} tokens · ${format(total)} checked`}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        className="mt-2 flex-row items-center gap-1 self-start"
+        onPress={() => Share.share({ message, title: 'Token Scout wallet check' }).catch(() => {})}
+      >
+        <Ionicons color={color} name="share-social-outline" size={16} />
+        <Text className="font-semibold" style={{ color }}>
+          Share the result
+        </Text>
+      </Pressable>
+    </View>
   )
 }
 
