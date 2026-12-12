@@ -95,7 +95,7 @@ export function ScoutFeatureReport({ address }: { address: string }) {
   const t = report.token
   const checkedMs = Number.isFinite(Date.parse(report.fetchedAt)) ? Date.parse(report.fetchedAt) : query.dataUpdatedAt
   const checkedAt = new Date(checkedMs)
-  const hhmm = `${String(checkedAt.getHours()).padStart(2, '0')}:${String(checkedAt.getMinutes()).padStart(2, '0')}`
+  const hhmm = `${checkedAt.getHours() % 12 || 12}:${String(checkedAt.getMinutes()).padStart(2, '0')} ${checkedAt.getHours() < 12 ? 'AM' : 'PM'}`
   return (
     <ShellUiPage>
       <View className="flex-row items-center gap-3 pt-2">
@@ -194,7 +194,7 @@ export function ScoutFeatureReport({ address }: { address: string }) {
 
       <Text className="text-center text-xs leading-5 text-neutral-500">
         {t.linkedHolders
-          ? 'A good score is not a guarantee. Linked wallets are checked only among the top 10 holders (who sent them their first SOL).'
+          ? 'A good score is not a guarantee. Linked wallets (funded by the same source) are checked only among the top 10 holders.'
           : 'A good score is not a guarantee. Bundled or linked wallets are not checked yet.'}
       </Text>
 
@@ -212,7 +212,7 @@ function ScoutFeatureActions({ report, verdict }: { report: ScoutReport; verdict
     const go = () => void Linking.openURL(`https://jup.ag/swap/SOL-${t.address}`).catch(() => {})
     if (verdict.label === 'High risk') {
       Alert.alert(
-        `High risk token — ${verdict.score}/100. Are you sure?`,
+        `High-risk token (${verdict.score}/100). Are you sure?`,
         `${verdict.summary}\n\nYou could lose everything you put into ${ticker}.`,
         [
           { style: 'cancel', text: 'Cancel' },
@@ -222,7 +222,7 @@ function ScoutFeatureActions({ report, verdict }: { report: ScoutReport; verdict
     } else if (verdict.label === 'Be careful') {
       Alert.alert(
         `Be careful — ${verdict.score}/100`,
-        'This token has warning signs. Only trade an amount you can afford to lose.',
+        'This token has warning signs. Only trade what you can afford to lose.',
         [
           { style: 'cancel', text: 'Cancel' },
           { onPress: go, text: 'Open Jupiter' },
@@ -312,7 +312,7 @@ function ScoutFeatureRecord({ memo }: { memo: string }) {
                   : result.text
             }
             status={result.ok ? 'success' : 'danger'}
-            title={result.ok ? result.text : 'Not recorded'}
+            title={result.ok ? result.text : 'Not completed'}
           />
           {result.signature ? (
             <Text

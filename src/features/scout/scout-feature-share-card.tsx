@@ -25,9 +25,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 function cardDate(iso: string): string {
   const d = new Date(Number.isFinite(Date.parse(iso)) ? iso : Date.now())
-  const hh = String(d.getHours()).padStart(2, '0')
+  const h = d.getHours() % 12 || 12
   const mm = String(d.getMinutes()).padStart(2, '0')
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${hh}:${mm}`
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}, ${h}:${mm} ${d.getHours() < 12 ? 'AM' : 'PM'}`
 }
 
 // Red flags first (the checks are already sorted: critical, danger, warn...). No flags: the strongest
@@ -105,7 +105,7 @@ function VerdictCard({ report, verdict }: { report: ScoutReport; verdict: Verdic
       </View>
 
       <View style={{ borderTopColor: CARD.border, borderTopWidth: 1, marginTop: 18, paddingTop: 10 }}>
-        <Text style={{ color: CARD.muted, fontSize: 12 }}>Checked with Token Scout · data CoinGecko</Text>
+        <Text style={{ color: CARD.muted, fontSize: 12 }}>Checked with Token Scout · Data: CoinGecko</Text>
         <Text style={{ color: CARD.muted, fontSize: 12 }}>{cardDate(report.fetchedAt)} · not financial advice</Text>
       </View>
     </View>

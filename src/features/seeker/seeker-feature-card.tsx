@@ -176,7 +176,7 @@ export function SeekerFeatureCard({ account }: { account: Account }) {
 
       <Row icon="shield-checkmark-outline" title="Seeker Genesis Token">
         {genesis.isPending ? (
-          <Muted>Checking on-chain…</Muted>
+          <Muted>Checking onchain…</Muted>
         ) : genesis.isError && !genesis.data ? (
           <View className="flex-row items-center gap-3">
             <Muted>Couldn&apos;t check right now (network).</Muted>
@@ -199,7 +199,7 @@ export function SeekerFeatureCard({ account }: { account: Account }) {
           <Muted>Looking up…</Muted>
         ) : name.isError && !name.data ? (
           <View className="flex-row items-center gap-3">
-            <Muted>Couldn&apos;t look up right now.</Muted>
+            <Muted>Couldn&apos;t look it up right now.</Muted>
             <RetryLink busy={name.isFetching} onPress={() => void name.refetch()} />
           </View>
         ) : name.data ? (
@@ -219,7 +219,7 @@ export function SeekerFeatureCard({ account }: { account: Account }) {
           <Muted>Loading…</Muted>
         ) : skr.isError && !skr.data ? (
           <View className="flex-row items-center gap-3">
-            <Muted>Couldn&apos;t load right now.</Muted>
+            <Muted>Couldn&apos;t load the balance right now.</Muted>
             <RetryLink busy={skr.isFetching} onPress={() => void skr.refetch()} />
           </View>
         ) : (

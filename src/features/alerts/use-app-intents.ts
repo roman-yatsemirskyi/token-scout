@@ -32,7 +32,7 @@ export function useShareToReport() {
     } else {
       Alert.alert(
         'No token address found',
-        'Token Scout needs a Solana token address. Share a link from DEX Screener, pump.fun, Jupiter, Solscan, Birdeye, GeckoTerminal or a post on X that contains the address.',
+        'Token Scout needs a Solana token address. Share a link from DEX Screener, pump.fun, Jupiter, Solscan, Birdeye, or GeckoTerminal, or an X post that contains the address.',
       )
     }
   }, [ready, hasShareIntent, shareIntent, resetShareIntent, router])

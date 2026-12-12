@@ -62,7 +62,7 @@ export function AlertsSettingsCard() {
       </View>
       <Card.Description className="leading-relaxed">
         Re-checks your starred tokens in the background (about every 15 minutes, when Android allows) and notifies you
-        if a score drops by 10 or more or the rating gets worse.
+        if a score drops by 10+ points or its rating gets worse.
       </Card.Description>
       {blocked ? (
         <Text

@@ -111,9 +111,9 @@ export function linkedLevel(g: LinkedGroup): 'danger' | 'warn' | 'ok' {
   return 'ok'
 }
 
-// "3 of top 10 wallets were funded by the same wallet (abc…xyz) — together 34%"
+// "3 of the top 10 wallets were funded by the same wallet (abc…xyz), together holding 34%"
 export function linkedLine(g: LinkedGroup, topCount: number): string {
-  return `${g.wallets.length} of top ${topCount} wallets were funded by the same wallet (${shortAddress(g.funder)}) — together ${Math.round(g.pct)}%`
+  return `${g.wallets.length} of the top ${topCount} wallets were funded by the same wallet (${shortAddress(g.funder)}), together holding ${Math.round(g.pct)}%`
 }
 
 // Valid groups, worst first (danger > warn > ok, then by share).
@@ -208,8 +208,8 @@ export function isEstablished(t: ScoutReport['token'], oldestPoolDays: number | 
   return !!t.coingeckoId && mcap >= ESTABLISHED_MIN_MCAP_USD && liquidityUsd >= ESTABLISHED_MCAP_MIN_LIQUIDITY_USD
 }
 const ISSUER_NOTE =
-  'Issuer can mint / freeze — normal for regulated stablecoins like USDC/PYUSD; risk is the issuer, not a rug.'
-const HOLDERS_NOTE = 'Large holders exist (treasury, exchanges, vesting are common for established tokens).'
+  'Issuer can mint/freeze — normal for regulated stablecoins like USDC and PYUSD; the risk is the issuer, not a rug pull.'
+const HOLDERS_NOTE = 'Large holders exist (treasury, exchange, and vesting wallets are common for established tokens).'
 
 // Token-2022 mint extensions that let the issuer take, block or trap your tokens.
 const T22_DANGER: Record<string, { title: string; detail: string }> = {
@@ -334,7 +334,7 @@ export function assess(
             id: 'mint',
             level: 'unknown',
             title: 'Mint authority unknown',
-            detail: 'Neither the chain nor CoinGecko gave the mint authority right now.',
+            detail: 'Neither the chain nor CoinGecko returned the mint authority right now.',
           },
   )
 
@@ -360,7 +360,7 @@ export function assess(
             id: 'freeze',
             level: 'unknown',
             title: 'Freeze authority unknown',
-            detail: 'Neither the chain nor CoinGecko gave the freeze authority right now.',
+            detail: 'Neither the chain nor CoinGecko returned the freeze authority right now.',
           },
   )
 
@@ -524,7 +524,7 @@ export function assess(
       level: 'unknown',
       title: 'Token program check unavailable',
       detail:
-        'The token’s on-chain settings (Token-2022 extensions that can block or take tokens) could not be read right now. Re-check in a minute.',
+        'The token’s onchain settings (Token-2022 extensions that can block or take tokens) could not be read right now. Re-check in a minute.',
     })
   }
 
@@ -551,7 +551,7 @@ export function assess(
             : p > 45
               ? 'Supply is fairly concentrated; large holders can move the price.'
               : 'Supply is spread across many holders.') +
-        (exShown ? ' Liquidity pools, program accounts, burn and exchange wallets are not counted.' : ''),
+        (exShown ? ' Liquidity pools, program accounts, burn, and exchange wallets are not counted.' : ''),
     })
   } else {
     checks.push({
@@ -667,7 +667,7 @@ export function assess(
       title:
         oldestPoolDays < 1
           ? `Trading started ${Math.max(1, Math.round(oldestPoolDays * 24))}h ago`
-          : `Trading for ${Math.round(oldestPoolDays)} days`,
+          : `Trading for ${Math.round(oldestPoolDays)} ${Math.round(oldestPoolDays) === 1 ? 'day' : 'days'}`,
       detail:
         oldestPoolDays < 7 ? 'Very new tokens are where most rug pulls happen.' : 'The token has a trading history.',
     })
@@ -682,7 +682,7 @@ export function assess(
             id: 'metadata',
             level: 'ok',
             title: 'Metadata is locked',
-            detail: 'Name, symbol and logo cannot be changed.',
+            detail: 'Name, symbol, and logo cannot be changed.',
           }
         : young && t.jupVerified !== true
           ? {
@@ -724,7 +724,7 @@ export function assess(
       checks.push({
         id: 'lock',
         level: 'ok',
-        title: `Liquidity locked/burned ${pct}`,
+        title: `${pct} of liquidity locked/burned`,
         detail: 'The pool creator cannot pull this liquidity out.',
       })
     } else if (locked < 10 && isNew && isSmall) {
@@ -733,7 +733,7 @@ export function assess(
         level: 'danger',
         title: `Only ${pct} of liquidity is locked`,
         detail:
-          'New token, small pool and the liquidity is not locked: the pool creator can withdraw it at any moment and leave holders unable to sell. This is the classic rug-pull setup.',
+          'New token, small pool, and the liquidity is not locked: the pool creator can withdraw it at any moment and leave holders unable to sell. This is the classic rug-pull setup.',
       })
     } else if (deepAndOld) {
       checks.push({
@@ -755,7 +755,7 @@ export function assess(
       checks.push({
         id: 'lock',
         level: 'warn',
-        title: `Liquidity ${pct} locked`,
+        title: `${pct} of liquidity locked`,
         detail: 'Most of the liquidity is locked, but the rest can still be withdrawn by the pool creator.',
       })
     }
@@ -788,7 +788,8 @@ export function assess(
         id: 'linked',
         level: 'ok',
         title: `Top holders are funded independently (${lh.partial && lh.people ? `${lh.checked} of ${lh.people}` : lh.checked} checked)`,
-        detail: 'None of the checked top-10 wallets got their first SOL from the same wallet (exchanges are ignored).',
+        detail:
+          'No two of the checked top-10 wallets got their first SOL from the same wallet (exchanges are ignored).',
       })
     } else {
       // Old Jupiter-verified project: a group that is "danger" only by its wallet count (under 20% together) is
@@ -800,7 +801,7 @@ export function assess(
         level: established ? 'ok' : lvl,
         title: linkedLine(worst, topCount),
         detail: established
-          ? `Information only for an established token: shared funding is common for team, treasury and market-maker wallets.`
+          ? `Information only for an established token: shared funding is common for team, treasury, and market-maker wallets.`
           : lvl === 'ok'
             ? 'A small group of top wallets got their first SOL from one wallet. Probably one owner, but their share is small.'
             : 'These wallets got their first SOL from one wallet, so they are probably one person. Their combined share can be dumped at once, even if each wallet looks small.',
@@ -814,7 +815,7 @@ export function assess(
     checks.push({
       id: 'pressure',
       level: sellShare > 0.7 && !established ? 'warn' : 'ok',
-      title: `Recent trades: ${Math.round(sellShare * 100)}% of volume is selling`,
+      title: `Recent trades: ${Math.round(sellShare * 100)}% of volume is sells`,
       detail:
         sellShare > 0.7 && established
           ? `Sellers dominate recent trades — normal noise for a deep, established market (${money(r.trades.sellUsd)} sold vs ${money(r.trades.buyUsd)} bought in the last ${r.trades.count} trades).`
@@ -839,7 +840,7 @@ export function assess(
       id: 'gtscore',
       level: t.gtScore < 25 ? 'warn' : 'ok',
       title: `CoinGecko trust score ${Math.round(t.gtScore)}/100`,
-      detail: 'CoinGecko’s own score from pool, transactions, token age, info and holders.',
+      detail: 'CoinGecko’s own score based on pool data, transactions, token age, token info, and holders.',
     })
   }
 

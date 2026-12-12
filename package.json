@@ -15,8 +15,8 @@
     "start": "expo start",
     "web": "expo start --web"
   },
-  "displayName": "Token Scout example",
-  "description": "A Solana mobile app template with Expo, React Native, Solana Kit, Mobile Wallet Adapter actions, and Uniwind.",
+  "displayName": "Token Scout",
+  "description": "Token Scout: a native Android app that checks Solana tokens for rug-pull risk in seconds, using CoinGecko onchain data.",
   "usecase": "Mobile",
   "keywords": [
     "expo",

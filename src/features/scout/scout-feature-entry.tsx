@@ -62,7 +62,7 @@ export function ScoutFeatureEntry() {
         <Text className="text-base leading-6 text-neutral-600 dark:text-neutral-400">
           Paste or scan a Solana token address, or a link that contains one. Token Scout checks the red flags that drain
           wallets — printable supply, freezable tokens, whale concentration, thin liquidity, brand-new pools — and
-          explains them in plain words.
+          explains them in plain English.
         </Text>
       </View>
 

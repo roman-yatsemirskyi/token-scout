@@ -154,8 +154,8 @@ export function ScoutFeatureRadar() {
       </View>
       {query.data && query.data.items.length ? (
         <Text className="text-xs text-neutral-500">
-          {query.data.items.length} pools · updated {timeAgo(Date.parse(query.data.fetchedAt), now)} · refreshes every
-          90 s
+          {query.data.items.length} {query.data.items.length === 1 ? 'pool' : 'pools'} · updated{' '}
+          {timeAgo(Date.parse(query.data.fetchedAt), now)} · refreshes every 90 s
         </Text>
       ) : null}
       {query.data && query.isError && !query.isFetching ? (
@@ -348,6 +348,6 @@ export function timeAgo(ts: number | null | undefined, now: number = Date.now())
   const m = Math.round(s / 60)
   if (m < 60) return `${m} min ago`
   const h = Math.round(m / 60)
-  if (h < 48) return `${h} h ago`
+  if (h < 48) return `${h}h ago`
   return `${Math.round(h / 24)} d ago`
 }

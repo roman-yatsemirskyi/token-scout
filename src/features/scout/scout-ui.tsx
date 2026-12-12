@@ -111,7 +111,7 @@ export function ScoutUiScoreExplain({ verdict }: { verdict: Verdict }) {
             {verdict.established ? (
               <Text className="text-sm leading-5" style={{ color: LEVEL_COLOR.ok }}>
                 Established token (verified on Jupiter, 90+ days, $1M+ liquidity): holder and authority checks are
-                informational
+                informational.
               </Text>
             ) : null}
             {verdict.capped ? (
@@ -123,7 +123,7 @@ export function ScoutUiScoreExplain({ verdict }: { verdict: Verdict }) {
               {`Each check takes off points: red flag −${PENALTY.danger}, warning −${PENALTY.warn}, no data −${PENALTY.unknown}, passed 0.`}
             </Text>
             <Text className="text-sm leading-5 text-neutral-600 dark:text-neutral-400">
-              {`Looks OK: ${THRESHOLD_OK}+ and no red flags. Be careful: ${THRESHOLD_CAREFUL}–${THRESHOLD_OK - 1}. High risk: below ${THRESHOLD_CAREFUL} or any red flag. Active mint, freeze or honeypot keeps the score at ${SCORE_CAP} or lower.`}
+              {`Looks OK: ${THRESHOLD_OK}+ and no red flags. Be careful: ${THRESHOLD_CAREFUL}–${THRESHOLD_OK - 1}. High risk: below ${THRESHOLD_CAREFUL} or any red flag. An active mint or freeze authority, a honeypot flag, or a fake ticker keeps the score at ${SCORE_CAP} or lower.`}
             </Text>
           </View>
         ) : null}

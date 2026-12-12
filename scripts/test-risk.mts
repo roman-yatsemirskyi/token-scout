@@ -592,8 +592,9 @@ if (args.length) {
     linkedTitle(v.linkedDangerCount),
   )
   expect(
-    'linked: line text "3 of top 10 wallets were funded by the same wallet (Fund…1xyz) — together 6%"',
-    linkedTitle(v.linkedDangerCount) === '3 of top 10 wallets were funded by the same wallet (Fund…1xyz) — together 6%',
+    'linked: line text "3 of the top 10 wallets were funded by the same wallet (Fund…1xyz), together holding 6%"',
+    linkedTitle(v.linkedDangerCount) ===
+      '3 of the top 10 wallets were funded by the same wallet (Fund…1xyz), together holding 6%',
   )
   expect(
     'linked: group 9.5% -> warn',
@@ -639,7 +640,7 @@ if (args.length) {
     v.linkedEstablished.established &&
       has(v.linkedEstablished, 'linked', 'ok') &&
       v.linkedEstablished.score === 100 &&
-      linkedTitle(v.linkedEstablished).includes('together 34%'),
+      linkedTitle(v.linkedEstablished).includes('together holding 34%'),
     `${linkedTitle(v.linkedEstablished)}, score ${v.linkedEstablished.score}`,
   )
   for (const [name, x] of [

@@ -47,7 +47,7 @@ export function ScoutFeatureWalletCheck() {
       {!owner ? (
         <>
           <Text className="pb-3 text-sm leading-5 text-neutral-600 dark:text-neutral-400">
-            Connect your wallet and Token Scout checks every token you hold, riskiest first. Read-only: nothing is
+            Connect your wallet, and Token Scout will check every token you hold, riskiest first. Read-only: nothing is
             signed or sent.
           </Text>
           <WalletUiConnectButton connect={wallet.connect}>Connect wallet</WalletUiConnectButton>
@@ -104,6 +104,9 @@ export function ScoutFeatureWalletCheck() {
           )}
         </>
       )}
+      {check.data?.length ? (
+        <Text className="pt-2 text-xs text-neutral-500">Token data and prices: CoinGecko API</Text>
+      ) : null}
       <View className="gap-2 pt-4">
         <Text className="text-sm text-neutral-600 dark:text-neutral-400">
           {other ? `Checking ${ellipsify(other, 4)}. ` : ''}Or check any wallet by its address — before you copy its
@@ -162,11 +165,11 @@ function RiskSummary({
   const color = bad ? LEVEL_COLOR.danger : LEVEL_COLOR.ok
   const whose = self ? 'my wallet' : `wallet ${ellipsify(owner, 4)}`
   const message = bad
-    ? `Token Scout checked ${whose}: ${danger.length} of ${data.length} tokens are high-risk — ${format(atRisk)} at risk (${danger
+    ? `Token Scout checked ${whose}: ${danger.length} of ${data.length} ${data.length === 1 ? 'token is' : 'tokens are'} high-risk — ${format(atRisk)} at risk (${danger
         .slice(0, 3)
         .map((h) => (h.report?.token.symbol ? `$${h.report.token.symbol}` : ellipsify(h.mint, 4)))
         .join(', ')}). Check yours before you ape. Data: CoinGecko API.`
-    : `Token Scout checked ${whose}: no high-risk tokens among ${data.length}. Check yours before you ape. Data: CoinGecko API.`
+    : `Token Scout checked ${whose}: no high-risk tokens among ${data.length} ${data.length === 1 ? 'token' : 'tokens'}. Check yours before you ape. Data: CoinGecko API.`
   return (
     <View className="mb-2 gap-1 rounded-2xl border p-4" style={{ backgroundColor: `${color}14`, borderColor: color }}>
       <View className="flex-row items-center gap-2">
@@ -182,8 +185,8 @@ function RiskSummary({
       ) : null}
       <Text className="text-sm text-neutral-700 dark:text-neutral-300">
         {bad
-          ? `in ${danger.length} high-risk of ${data.length} tokens · ${format(total)} checked`
-          : `${data.length} tokens · ${format(total)} checked`}
+          ? `in ${danger.length} high-risk ${danger.length === 1 ? 'token' : 'tokens'} (of ${data.length}) · ${format(total)} checked`
+          : `${data.length} ${data.length === 1 ? 'token' : 'tokens'} · ${format(total)} checked`}
       </Text>
       <Pressable
         accessibilityRole="button"
