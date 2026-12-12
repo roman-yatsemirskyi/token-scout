@@ -4,6 +4,8 @@
 
 Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobile Apps track.
 
+**⬇ Download the APK:** [TokenScout.apk (v1.1.0)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.1.0/TokenScout.apk) — Android, arm64.
+
 ---
 
 ## The problem
@@ -15,10 +17,14 @@ Most new Solana tokens are traps: supply that can be printed, tokens that can be
 | | |
 |---|---|
 | **Check any token** | Paste an address or any link that contains one — or scan a QR code with the camera. In ~2 seconds you get a 0–100 safety score, a verdict (*Looks OK / Be careful / High risk*) and every red flag explained in one plain sentence. |
+| **Radar** | A live feed of trending and brand-new Solana pools from CoinGecko, each already scored for rug-pull risk with its top reasons (thin liquidity, pool minutes old, mint authority active, whales). Tap any row for the full report. You no longer need to find a token first — Token Scout finds the risky ones for you. |
+| **Watchlist** | Star any token (from a report or from Radar). One tap re-checks them all and shows how the score moved, e.g. *78 → 41* in red. Stored only on the device. |
+| **Check before you buy** | "Buy on Jupiter" opens the swap in Jupiter only after the check. High-risk tokens get an explicit *"Are you sure?"* first. Token Scout never touches funds. |
+| **Share verdict** | Send the score and the top red flags to a friend or a Telegram group in one tap. |
 | **Check my whole wallet** | Connect with Mobile Wallet Adapter. Token Scout reads your token accounts (read-only, nothing is signed) and ranks every holding riskiest-first, with its value. |
 | **Sell-pressure check** | Scanners admit a token can pass every static check while insiders dump. Token Scout also reads the latest trades in the deepest pool and flags when sellers dominate. |
 | **Signed record** | Sign the verdict with your wallet — free message signature — or store it as a Solana memo: a tamper-proof, timestamped note of what you knew before you traded. |
-| **Your currency** | Prices and values in USD, EUR, UAH, GBP, PLN, TRY, INR, BRL, NGN or JPY (rates from CoinGecko). |
+| **Your currency** | Prices and values in 14 currencies: USD, EUR, GBP, JPY, CNY, INR, BRL, TRY, PLN, UAH, NGN — and SOL, BTC, ETH (rates from CoinGecko). |
 | **Seeker native** | Shows your `.skr` name and Seeker Genesis Token status when you connect. |
 
 ### Red flags we check (all from CoinGecko onchain data)
@@ -27,6 +33,8 @@ Most new Solana tokens are traps: supply that can be printed, tokens that can be
 - Freeze authority active → your tokens can be locked
 - Honeypot flag
 - Top-10 holder concentration
+- **Single whale**: the biggest non-pool, non-exchange wallet (from CoinGecko top holders)
+- **Locked / burned liquidity** in the deepest pools — flagged as dangerous when a pool is new, small and unlocked (the classic rug setup)
 - Developer wallet share
 - Total liquidity across the top pools
 - Age of the oldest pool
@@ -44,6 +52,9 @@ Every screen is driven by the CoinGecko onchain API, through a small proxy so **
 | `/onchain/networks/solana/tokens/{address}` | price, market cap / FDV |
 | `/onchain/networks/solana/tokens/{address}/pools` | liquidity, pool age, 24h buys/sells, price change |
 | `/onchain/networks/solana/pools/{pool}/trades` | recent buy vs sell pressure |
+| `/onchain/networks/solana/pools/{pool}` | locked liquidity percentage |
+| `/onchain/networks/solana/tokens/{address}/top_holders` | single-whale check, top holders list |
+| `/onchain/networks/solana/trending_pools`, `/new_pools` | Radar feed (pre-scored on the proxy, cached 90 s) |
 | `/simple/price` | fiat rates for the currency switch |
 
 CoinGecko is credited on every screen that shows its data, with a link to the source.
