@@ -256,6 +256,16 @@ function yesNo(v: string | null | undefined): 'yes' | 'no' | null {
   return null
 }
 
+// "Not the real $BONK — …" -> "not the real $BONK — …": lower-case only the first word (unless it is an acronym
+// like "CoinGecko"/"SOL"), so tickers, names and addresses keep their case in the one-line summary.
+function lowerFirstWord(title: string) {
+  const m = /^(\S+)(.*)$/s.exec(title)
+  if (!m) return title
+  const [, first, rest] = m
+  if (first.length > 1 && first.slice(1) !== first.slice(1).toLowerCase()) return title
+  return first.charAt(0).toLowerCase() + first.slice(1) + rest
+}
+
 export function assess(
   r: ScoutReport,
   now: Date = new Date(),
@@ -861,7 +871,7 @@ export function assess(
       ? `${criticals.length ? 'Critical: ' : ''}${dangers.length} serious red flag${dangers.length > 1 ? 's' : ''}: ${dangers
           .slice()
           .sort((a, b) => Number(!!b.critical) - Number(!!a.critical))
-          .map((d) => (d.id === 'linked' ? d.title : d.title.toLowerCase())) // keep the funder address case
+          .map((d) => (d.id === 'linked' ? d.title : lowerFirstWord(d.title))) // keep tickers, addresses and names as written
           .join('; ')}.`
       : label === 'Be careful'
         ? 'No critical red flags, but some warning signs. Size your position carefully.'
