@@ -4,7 +4,9 @@
 
 Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobile Apps track.
 
-**⬇ Download the APK:** [TokenScout.apk (v1.2.0)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.2.0/TokenScout.apk) — Android (arm64 phones, x86_64 emulators).
+**⬇ Download the APK:** [TokenScout.apk (v1.3.0)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.3.0/TokenScout.apk) — Android (arm64 phones, x86_64 emulators).
+
+**▶ Watch the 1-minute demo:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc)
 
 ### For judges — test it in 60 seconds
 
