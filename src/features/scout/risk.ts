@@ -17,6 +17,8 @@ export type ScoutPool = {
 
 export type ScoutReport = {
   source: string
+  // true when a fallback provider answered (CoinGecko Pro unreachable): fewer checks, shown as a banner.
+  degraded?: boolean
   fetchedAt: string
   token: {
     address: string
@@ -163,7 +165,8 @@ export type Check = {
   critical?: boolean // active mint / freeze / honeypot: caps the score
 }
 
-type RawCheck = Omit<Check, 'penalty' | 'critical'>
+// penalty: optional override for a warning that weighs more than the standard 12 points (still never a red flag).
+type RawCheck = Omit<Check, 'penalty' | 'critical'> & { penalty?: number }
 
 export type Verdict = {
   score: number // 0..100, higher = safer
@@ -663,13 +666,19 @@ export function assess(
   if (oldestPoolDays !== null) {
     checks.push({
       id: 'age',
-      level: oldestPoolDays < 1 ? 'danger' : oldestPoolDays < 7 ? 'warn' : 'ok',
+      // A warning, not a red flag: in the first hours a fair launch and a rug look the same by age, so the other
+      // checks decide the label (court 13.12: BEAT scored 58 but showed High risk only because it was 5h old).
+      level: oldestPoolDays < 7 ? 'warn' : 'ok',
       title:
         oldestPoolDays < 1
           ? `Trading started ${Math.max(1, Math.round(oldestPoolDays * 24))}h ago`
           : `Trading for ${Math.round(oldestPoolDays)} ${Math.round(oldestPoolDays) === 1 ? 'day' : 'days'}`,
       detail:
-        oldestPoolDays < 7 ? 'Very new tokens are where most rug pulls happen.' : 'The token has a trading history.',
+        oldestPoolDays < 1
+          ? 'Brand-new token: most rug pulls happen in the first hours. Watch the holder, linked-wallet, and liquidity checks below.'
+          : oldestPoolDays < 7
+            ? 'Very new tokens are where most rug pulls happen.'
+            : 'The token has a trading history.',
     })
   }
 
@@ -778,6 +787,42 @@ export function assess(
     })
   }
 
+  // Supply parked in a contract that is not a trading pool (vesting, lock, treasury program). It is excluded from the
+  // holder concentration above, but it is not gone: when it unlocks it can be sold (court 13.12: TRUMP showed 100/100
+  // while one program account held 67.6% and only about a third of the supply was circulating).
+  {
+    const contractHeld = (t.topHolders ?? [])
+      .filter((h) => h && typeof h.pct === 'number' && !EXCHANGE_WALLETS.has(h.address))
+      .filter(
+        (h) =>
+          h.label === 'pool / program account' || /\block|vest|vault|streamflow|escrow|treasury/i.test(h.label ?? ''),
+      )
+      .reduce((s, h) => s + h.pct, 0)
+    const fdv = typeof t.fdvUsd === 'number' && t.fdvUsd > 0 ? t.fdvUsd : null
+    // What the trading pools can hold at most: about half of their liquidity is this token.
+    const poolImpliedPct =
+      fdv && liquidityUsd ? Math.min(100, (Math.max(liquidityUsd, totalReserveUsd ?? 0) / 2 / fdv) * 100) : null
+    const circulatingPct =
+      fdv && typeof t.marketCapUsd === 'number' && t.marketCapUsd > 0
+        ? Math.min(100, (t.marketCapUsd / fdv) * 100)
+        : null
+    if (contractHeld >= 20 && poolImpliedPct !== null && contractHeld > poolImpliedPct * 3 + 5) {
+      // Most of the supply still to come: future selling pressure, worth a "Be careful" on its own.
+      const heavy = contractHeld >= 50 && circulatingPct !== null && circulatingPct < 40
+      checks.push({
+        id: 'unlock',
+        level: 'warn',
+        penalty: heavy ? PENALTY.warn + 18 : PENALTY.warn,
+        title: `${Math.round(contractHeld)}% of supply sits in a contract, not a pool`,
+        detail:
+          'Most likely locked, vesting, or treasury tokens. They are not counted as holders above, but when they unlock they can be sold into the market.' +
+          (circulatingPct !== null && circulatingPct < 60
+            ? ` Only about ${Math.round(circulatingPct)}% of the supply is circulating now.`
+            : ''),
+      })
+    }
+  }
+
   // Linked holders: several top wallets funded by one wallet are likely one person (shown only with data).
   const lh = t.linkedHolders
   if (lh && Array.isArray(lh.groups) && typeof lh.checked === 'number' && lh.checked > 0) {
@@ -846,7 +891,7 @@ export function assess(
 
   const scored: Check[] = checks.map((c) => ({
     ...c,
-    penalty: PENALTY[c.level],
+    penalty: c.penalty ?? PENALTY[c.level],
     ...(c.level === 'danger' &&
     CRITICAL_IDS.includes(c.id) &&
     !(c.id === 'impostor' && t.impostorOf?.source === 'jupiter')

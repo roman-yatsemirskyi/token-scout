@@ -438,7 +438,8 @@ if (args.length) {
     v.fresh3h.provisional,
     `unknown=${v.fresh3h.unknownCount}, ${v.fresh3h.label} ${v.fresh3h.score}`,
   )
-  expect('provisional does not hide the danger flag (age < 24h)', has(v.fresh3h, 'age', 'danger'))
+  // Judges' remark 13.12: age alone must not make every fresh pool High risk. It is a warning; red flags decide.
+  expect('age < 24h is a warning, not a red flag', has(v.fresh3h, 'age', 'warn') && v.fresh3h.label !== 'High risk')
   expect('perfect old token is not provisional', !v.perfect.provisional)
   expect(
     'transferHook -> danger, High risk',

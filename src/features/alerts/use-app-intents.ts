@@ -63,8 +63,11 @@ export function useAlertTaps() {
 export function useWatchlistAlerts() {
   const enabled = useStore(alertsEnabled)
 
+  // Registering the background task touches native storage: do it after the first frame, not during the cold start
+  // (judge 6, 13.12: "isn't responding" dialog on the first launch).
   useEffect(() => {
-    void syncWatchlistTask(enabled)
+    const id = setTimeout(() => void syncWatchlistTask(enabled), 2500)
+    return () => clearTimeout(id)
   }, [enabled])
 
   useEffect(() => {

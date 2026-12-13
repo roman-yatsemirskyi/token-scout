@@ -132,6 +132,92 @@ export function ScoutUiScoreExplain({ verdict }: { verdict: Verdict }) {
   )
 }
 
+// A token that copies the ticker of a top coin: shown as FAKE next to its symbol everywhere (court 13.12: the fake
+// "Bonk" in a wallet and the real Bonk read as the same coin with two different scores).
+export function isFake(v: Pick<Verdict, 'checks'> | null | undefined): boolean {
+  return !!v?.checks.some((c) => c.id === 'impostor' && c.level === 'danger')
+}
+
+export function ScoutUiFakeTag() {
+  return (
+    <View
+      accessibilityLabel="Fake token: copies the ticker of a well-known coin"
+      className="self-center rounded px-1.5 py-0.5"
+      style={{ backgroundColor: LEVEL_COLOR.danger }}
+    >
+      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 }}>FAKE</Text>
+    </View>
+  )
+}
+
+// The score scale, always visible under the score (court 13.12: "70 — High risk" in red with no visible thresholds).
+export function ScoutUiScaleLegend({ verdict }: { verdict: Pick<Verdict, 'label' | 'score'> }) {
+  const parts: { label: Verdict['label']; range: string; level: Level }[] = [
+    { label: 'High risk', level: 'danger', range: `0–${THRESHOLD_CAREFUL - 1}` },
+    { label: 'Be careful', level: 'warn', range: `${THRESHOLD_CAREFUL}–${THRESHOLD_OK - 1}` },
+    { label: 'Looks OK', level: 'ok', range: `${THRESHOLD_OK}–100` },
+  ]
+  const byFlag = verdict.label === 'High risk' && verdict.score >= THRESHOLD_CAREFUL
+  return (
+    <View className="w-full items-center gap-1">
+      <View className="flex-row justify-center gap-2">
+        {parts.map((p) => (
+          <View
+            className="rounded-full px-2 py-0.5"
+            key={p.label}
+            style={{
+              backgroundColor: p.label === verdict.label ? LEVEL_COLOR[p.level] : 'transparent',
+              borderColor: LEVEL_COLOR[p.level],
+              borderWidth: 1,
+            }}
+          >
+            <Text
+              style={{
+                color: p.label === verdict.label ? '#FFFFFF' : LEVEL_COLOR[p.level],
+                fontSize: 11,
+                fontWeight: '700',
+              }}
+            >
+              {`${p.range} ${p.label}`}
+            </Text>
+          </View>
+        ))}
+      </View>
+      {byFlag ? (
+        <Text className="text-center text-xs text-neutral-600 dark:text-neutral-400">
+          High risk despite the score: at least one red flag below.
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+export function ScoutUiDisclaimer() {
+  return (
+    <Text className="w-full text-center text-xs leading-5 text-neutral-600 dark:text-neutral-400">
+      Not financial advice. Token Scout reads public onchain data and can miss new tricks; a good score is not a
+      guarantee and a share card is not an endorsement. Check the address yourself before you buy.
+    </Text>
+  )
+}
+
+// Shown when the report came from a fallback provider (CoinGecko unreachable at that moment).
+export function ScoutUiDegradedBanner({ source }: { source?: string }) {
+  return (
+    <View
+      className="w-full flex-row items-center gap-2 rounded-xl border p-3"
+      style={{ borderColor: LEVEL_COLOR.warn }}
+    >
+      <Ionicons color={LEVEL_COLOR.warn} name="cloud-offline-outline" size={20} />
+      <Text className="flex-1 text-sm font-semibold" style={{ color: LEVEL_COLOR.warn }}>
+        {source === 'dexscreener'
+          ? 'Limited check: CoinGecko is unreachable right now, so price and pools come from DexScreener and holder checks are missing.'
+          : 'CoinGecko Pro is unreachable right now: this report uses the public GeckoTerminal data. Re-check in a minute.'}
+      </Text>
+    </View>
+  )
+}
+
 // Very new token with little data: the score is provisional (red flags are still shown).
 export function ScoutUiProvisionalBanner() {
   return (
@@ -160,11 +246,20 @@ export function ScoutUiSection({ children, title }: { children: React.ReactNode;
 
 // CoinGecko attribution (required wherever CoinGecko data is shown), per
 // https://brand.coingecko.com/resources/attribution-guide : official logo + "Powered by CoinGecko API" linking to the API page.
-export function ScoutUiAttribution({ address }: { address?: string }) {
+export function ScoutUiAttribution({ address, source }: { address?: string; source?: string }) {
   const { theme } = useUniwind()
   const logoHeight = 20
   return (
     <View className="items-center gap-1 py-3">
+      {source === 'dexscreener' ? (
+        <Text
+          accessibilityRole="link"
+          className="text-xs text-neutral-600 underline dark:text-neutral-400"
+          onPress={() => void Linking.openURL(`https://dexscreener.com/solana/${address ?? ''}`)}
+        >
+          This report: price and pools from DexScreener (CoinGecko was unreachable)
+        </Text>
+      ) : null}
       <Pressable
         accessibilityLabel="Powered by CoinGecko API"
         accessibilityRole="link"

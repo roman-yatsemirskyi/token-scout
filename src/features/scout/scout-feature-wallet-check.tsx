@@ -15,8 +15,10 @@ import { ellipsify } from '@/features/wallet/util/ellipsify'
 
 import { friendlyError } from './api'
 import { useMoney } from './currency'
-import { LEVEL_COLOR, ScoutUiSection } from './scout-ui'
+import { isFake, LEVEL_COLOR, ScoutUiAttribution, ScoutUiFakeTag, ScoutUiSection } from './scout-ui'
+import { snapshotOf } from './insider-exit'
 import { navigateOnce } from './scout-store'
+import { watchMany } from './watchlist-store'
 import { type CheckedHolding, useWalletCheck } from './wallet-check'
 
 // One tap: check every token in the connected wallet and show the dangerous ones first.
@@ -100,9 +102,12 @@ export function ScoutFeatureWalletCheck() {
                     style={{ backgroundColor: LEVEL_COLOR[h.verdict?.level ?? 'unknown'] }}
                   />
                   <View className="flex-1">
-                    <Text className="font-semibold text-neutral-900 dark:text-white">
-                      {h.report?.token.symbol ?? ellipsify(h.mint, 4)}
-                    </Text>
+                    <View className="flex-row gap-1.5">
+                      <Text className="font-semibold text-neutral-900 dark:text-white">
+                        {h.report?.token.symbol ?? ellipsify(h.mint, 4)}
+                      </Text>
+                      {isFake(h.verdict) ? <ScoutUiFakeTag /> : null}
+                    </View>
                     <Text className="text-xs text-neutral-500">
                       {h.verdict ? `${h.verdict.label} · ${h.verdict.score}/100` : (h.error ?? 'No data')}
                     </Text>
@@ -117,9 +122,7 @@ export function ScoutFeatureWalletCheck() {
           )}
         </>
       )}
-      {check.data?.items.length ? (
-        <Text className="pt-2 text-xs text-neutral-500">Token data and prices: CoinGecko API</Text>
-      ) : null}
+      {check.data?.items.length ? <ScoutUiAttribution /> : null}
       <View className="gap-2 pt-4">
         <Text className="text-sm text-neutral-600 dark:text-neutral-400">
           {other ? `Checking ${ellipsify(other, 4)}. ` : ''}Or check any wallet by its address — before you copy its
@@ -179,6 +182,24 @@ function RiskSummary({
   const bad = danger.length > 0
   const color = bad ? LEVEL_COLOR.danger : LEVEL_COLOR.ok
   const whose = self ? 'my wallet' : `wallet ${ellipsify(owner, 4)}`
+  const [guarded, setGuarded] = useState<number | null>(null)
+  // Insider Exit Alarm for the whole bag: star every checked token with today's holder snapshot.
+  function guardAll() {
+    const added = watchMany(
+      data
+        .filter((h) => h.report && h.verdict)
+        .map((h) => ({
+          address: h.mint,
+          image: h.report?.token.image ?? null,
+          insiders: h.report && !h.report.degraded ? snapshotOf(h.report) : undefined,
+          label: h.verdict?.label,
+          name: h.report?.token.name ?? null,
+          score: h.verdict?.score,
+          symbol: h.report?.token.symbol ?? null,
+        })),
+    )
+    setGuarded(added)
+  }
   const message = bad
     ? `Token Scout checked ${whose}: ${danger.length} of ${data.length} ${data.length === 1 ? 'token is' : 'tokens are'} high-risk — ${format(atRisk)} at risk (${danger
         .slice(0, 3)
@@ -218,6 +239,22 @@ function RiskSummary({
           Share the result
         </Text>
       </Pressable>
+      {self ? (
+        <Pressable
+          accessibilityRole="button"
+          className="mt-1 flex-row items-center gap-1 self-start"
+          onPress={guardAll}
+        >
+          <Ionicons color={color} name="shield-outline" size={16} />
+          <Text className="font-semibold" style={{ color }}>
+            {guarded === null
+              ? 'Guard my tokens: alert me if insiders sell'
+              : guarded > 0
+                ? `Guarding ${guarded} more ${guarded === 1 ? 'token' : 'tokens'} · see Watchlist`
+                : 'All these tokens are already guarded'}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   )
 }

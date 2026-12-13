@@ -316,10 +316,8 @@ function RadarRow({
 // Marks a radar score as the quick pool-data estimate (the full report runs more checks).
 function QuickBadge() {
   return (
-    <View className="rounded px-1 py-px" style={{ backgroundColor: '#73737326' }}>
-      <Text className="text-neutral-500" style={{ fontSize: 9, fontWeight: '700', letterSpacing: 0.5 }}>
-        quick
-      </Text>
+    <View className="rounded px-1.5 py-px" style={{ backgroundColor: '#525252' }}>
+      <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 }}>QUICK</Text>
     </View>
   )
 }

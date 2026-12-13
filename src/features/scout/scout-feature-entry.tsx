@@ -47,6 +47,10 @@ export function ScoutFeatureEntry() {
   }
 
   function submit() {
+    if (!text.trim()) {
+      setError('Paste or type a Solana token address first.')
+      return
+    }
     const address = extractAddress(text)
     if (!address) {
       setError('That does not look like a Solana token address.')
@@ -83,9 +87,7 @@ export function ScoutFeatureEntry() {
             value={text}
           />
           {error ? <Text className="text-sm text-red-600">{error}</Text> : null}
-          <Button isDisabled={!text.trim()} onPress={submit}>
-            Check token
-          </Button>
+          <Button onPress={submit}>Check token</Button>
           <ScoutFeatureQr onAddress={open} />
         </Card.Body>
       </Card>

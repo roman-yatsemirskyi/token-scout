@@ -12,7 +12,7 @@ import { fetchReport, friendlyError, NO_INTERNET } from './api'
 import { useMoney } from './currency'
 import { assess, type Level } from './risk'
 import { timeAgo } from './scout-feature-radar'
-import { LEVEL_COLOR, ScoutUiTokenAvatar, secondName } from './scout-ui'
+import { LEVEL_COLOR, ScoutUiAttribution, ScoutUiTokenAvatar, secondName } from './scout-ui'
 import { useNow } from './use-now'
 import { toggleWatch, watchlist, type WatchItem } from './watchlist-store'
 
@@ -50,7 +50,7 @@ export function ScoutFeatureWatchlist({ onOpen }: { onOpen: (address: string) =>
           queryClient.setQueryData(['scout-report', address], report)
           const v = assess(report, new Date(), money.format)
           // Same comparison as the background task: alerts on a drop of >= 10 or a worse rating.
-          await applyCheckResult(address, v)
+          await applyCheckResult(address, v, report)
         } catch (error) {
           errors++
           if (friendlyError(error) === NO_INTERNET) offline = true
@@ -95,6 +95,7 @@ export function ScoutFeatureWatchlist({ onOpen }: { onOpen: (address: string) =>
             {progress ? `Checking ${progress.done}/${progress.total}…` : 'Re-check all'}
           </Button>
           {progress ? <ActivityIndicator /> : null}
+          <ScoutUiAttribution />
           {failed ? (
             <Text className="text-center text-xs text-red-600">
               {failed.offline
@@ -131,6 +132,15 @@ function WatchRow({ item, now, onOpen }: { item: WatchItem; now: number; onOpen:
           <Text className="text-xs text-neutral-500" numberOfLines={1}>
             {item.lastLabel ?? 'Not checked yet'} · {item.checkedAt ? timeAgo(item.checkedAt, now) : 'never checked'}
           </Text>
+          {item.exits?.length ? (
+            <Text className="text-xs font-semibold" numberOfLines={1} style={{ color: LEVEL_COLOR.danger }}>
+              🚨 {item.exits[0].events[0]?.title} · {timeAgo(item.exits[0].at, now)}
+            </Text>
+          ) : item.insiders ? (
+            <Text className="text-xs text-neutral-500" numberOfLines={1}>
+              🛡 Insider Exit Alarm on
+            </Text>
+          ) : null}
         </View>
         {changed ? (
           <View className="flex-row items-center gap-1">

@@ -19,9 +19,15 @@ import { ScoutFeatureShareVerdict } from './scout-feature-share-card'
 import { useVerdictHaptics } from './scout-haptics'
 import { rememberScan } from './scout-store'
 import {
+  isFake,
+  LEVEL_COLOR,
   ScoutUiAttribution,
   ScoutUiCheckRow,
+  ScoutUiDegradedBanner,
+  ScoutUiDisclaimer,
+  ScoutUiFakeTag,
   ScoutUiProvisionalBanner,
+  ScoutUiScaleLegend,
   ScoutUiScoreBadge,
   ScoutUiScoreExplain,
   ScoutUiSection,
@@ -29,6 +35,7 @@ import {
   ScoutUiTokenAvatar,
   ScoutUiTopHolders,
 } from './scout-ui'
+import { exitsBetween, snapshotOf } from './insider-exit'
 import { isWatched, toggleWatch, updateWatch, watchlist } from './watchlist-store'
 
 export function ScoutFeatureReport({ address }: { address: string }) {
@@ -101,7 +108,10 @@ export function ScoutFeatureReport({ address }: { address: string }) {
       <View className="flex-row items-center gap-3 pt-2">
         <ScoutUiTokenAvatar image={t.image} seed={t.address} size={48} symbol={t.symbol} />
         <View className="flex-1">
-          <Text className="text-2xl font-bold text-neutral-900 dark:text-white">{t.name ?? 'Unknown token'}</Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Text className="text-2xl font-bold text-neutral-900 dark:text-white">{t.name ?? 'Unknown token'}</Text>
+            {isFake(verdict) ? <ScoutUiFakeTag /> : null}
+          </View>
           <Text className="text-sm text-neutral-500">
             {t.symbol ?? '?'} · {money.format(t.priceUsd)}
             {t.marketCapUsd
@@ -116,6 +126,7 @@ export function ScoutFeatureReport({ address }: { address: string }) {
             toggleWatch({
               address: t.address,
               image: t.image,
+              insiders: report.degraded ? undefined : snapshotOf(report),
               label: verdict.label,
               name: t.name,
               score: verdict.score,
@@ -127,6 +138,7 @@ export function ScoutFeatureReport({ address }: { address: string }) {
       </View>
 
       <ScoutUiScoreBadge label={verdict.label} level={verdict.level} score={verdict.score} />
+      <ScoutUiScaleLegend verdict={verdict} />
       <Text className="text-center text-xs text-neutral-500">
         {`Checked ${hhmm} · `}
         <Text
@@ -144,6 +156,7 @@ export function ScoutFeatureReport({ address }: { address: string }) {
           {`Re-check failed: ${friendlyError(query.error)} Showing the result from ${hhmm}.`}
         </Text>
       ) : null}
+      {report.degraded ? <ScoutUiDegradedBanner source={report.source} /> : null}
       {verdict.provisional ? <ScoutUiProvisionalBanner /> : null}
       <Text className="text-center text-base leading-6 text-neutral-700 dark:text-neutral-300">{verdict.summary}</Text>
 
@@ -190,6 +203,8 @@ export function ScoutFeatureReport({ address }: { address: string }) {
         <ScoutUiTopHolders established={verdict.established} holders={t.topHolders} linked={t.linkedHolders} />
       ) : null}
 
+      <ScoutFeatureInsiderWatch address={t.address} report={report} />
+
       <ScoutFeatureRecord memo={memoFor(report, verdict)} />
 
       <Text className="text-center text-xs leading-5 text-neutral-500">
@@ -198,7 +213,8 @@ export function ScoutFeatureReport({ address }: { address: string }) {
           : 'A good score is not a guarantee. Bundled or linked wallets are not checked yet.'}
       </Text>
 
-      <ScoutUiAttribution address={t.address} />
+      <ScoutUiDisclaimer />
+      <ScoutUiAttribution address={t.address} source={report.source} />
     </ShellUiPage>
   )
 }
@@ -214,10 +230,12 @@ function ScoutFeatureActions({ report, verdict }: { report: ScoutReport; verdict
       Alert.alert(
         `High-risk token (${verdict.score}/100). Are you sure?`,
         `${verdict.summary}\n\nYou could lose everything you put into ${ticker}.`,
+        // Android shows the last button as the main (accented) one: that is the safe choice. iOS bolds "cancel".
         [
-          { style: 'cancel', text: 'Cancel' },
           { onPress: go, style: 'destructive', text: 'Open anyway' },
+          { style: 'cancel', text: 'Keep me safe' },
         ],
+        { cancelable: true },
       )
     } else if (verdict.label === 'Be careful') {
       Alert.alert(
@@ -332,6 +350,48 @@ function ScoutFeatureRecord({ memo }: { memo: string }) {
           ) : null}
         </View>
       ) : null}
+    </ScoutUiSection>
+  )
+}
+
+// Insider Exit Alarm on the report: what the top wallets and linked clusters did since the token was starred.
+function ScoutFeatureInsiderWatch({ address, report }: { address: string; report: ScoutReport }) {
+  const list = useStore(watchlist)
+  const item = list.find((w) => w.address === address)
+  if (!item) {
+    return (
+      <ScoutUiSection title="Insider Exit Alarm">
+        <Text className="text-sm leading-5 text-neutral-600 dark:text-neutral-300">
+          Star this token and Token Scout remembers who holds it now. On each re-check it alerts you when a top wallet
+          or a group of linked wallets starts selling, before the chart shows it.
+        </Text>
+      </ScoutUiSection>
+    )
+  }
+  const reportAt = Date.parse(report.fetchedAt) || 0
+  const live = item.insiders && !report.degraded ? exitsBetween(item.insiders, snapshotOf(report, reportAt)) : []
+  const past = (item.exits ?? []).flatMap((e) => e.events.map((ev) => ({ ...ev, at: e.at })))
+  const events = [...live.map((ev) => ({ ...ev, at: reportAt })), ...past].slice(0, 6)
+  const since = item.insiders ? new Date(item.insiders.at) : null
+  return (
+    <ScoutUiSection title="Insider Exit Alarm">
+      {events.length ? (
+        events.map((ev, i) => (
+          <View className="gap-0.5 py-1" key={`${ev.kind}-${ev.at}-${i}`}>
+            <Text className="font-semibold" style={{ color: LEVEL_COLOR[ev.severity] }}>
+              {ev.severity === 'danger' ? '🚨 ' : '⚠️ '}
+              {ev.title}
+            </Text>
+            <Text className="text-sm leading-5 text-neutral-600 dark:text-neutral-300">{ev.detail}</Text>
+          </View>
+        ))
+      ) : (
+        <Text className="text-sm leading-5 text-neutral-600 dark:text-neutral-300">
+          {since
+            ? `Watching ${item.insiders?.holders.length ?? 0} top wallets and ${item.insiders?.groups.length ?? 0} linked groups since ${since.toLocaleDateString()}. No insider selling so far.`
+            : 'Watching starts with the next check.'}
+        </Text>
+      )}
     </ScoutUiSection>
   )
 }
