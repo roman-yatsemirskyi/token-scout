@@ -18,4 +18,8 @@ http
     res.writeHead(r.status, Object.fromEntries(r.headers))
     res.end(await r.text())
   })
-  .listen(port, () => console.log(`token-scout proxy on http://localhost:${port} (coingecko ${process.env.COINGECKO_API_KEY ? 'pro key' : 'public'})`))
+  .listen(port, () =>
+    console.log(
+      `token-scout proxy on http://localhost:${port} (coingecko ${process.env.COINGECKO_API_KEY ? 'pro key' : 'public'})`,
+    ),
+  )

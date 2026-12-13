@@ -14,7 +14,12 @@ export default function ScoutLayout() {
         name="index"
         options={{
           headerTitle: () => (
-            <ShellUiHeaderTitle foregroundColor={foregroundColor} icon="shield-checkmark-outline" tintColor={tintColor} title="Token Scout" />
+            <ShellUiHeaderTitle
+              foregroundColor={foregroundColor}
+              icon="shield-checkmark-outline"
+              tintColor={tintColor}
+              title="Token Scout"
+            />
           ),
           title: 'Token Scout',
         }}

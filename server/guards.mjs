@@ -24,27 +24,35 @@ function setCapped(map, k, v, max) {
 function within(promise, ms, fallback) {
   if (ms <= 0) return Promise.resolve(fallback)
   let timer
-  return Promise.race([promise, new Promise((res) => { timer = setTimeout(() => res(fallback), ms) })]).finally(() =>
-    clearTimeout(timer),
-  )
+  return Promise.race([
+    promise,
+    new Promise((res) => {
+      timer = setTimeout(() => res(fallback), ms)
+    }),
+  ]).finally(() => clearTimeout(timer))
 }
 
 // ---------- 1. Sell check (Jupiter quote) ----------
 // { routable, priceImpactPct (percent, Jupiter's estimate), inUsd, outUsd, outMint, checkedAt } | throws on provider error.
 export async function sellQuote(mint, priceUsd, decimals, fetchImpl = fetch) {
-  if (!(priceUsd > 0) || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error('no price/decimals')
+  if (!(priceUsd > 0) || !Number.isInteger(decimals) || decimals < 0 || decimals > 18)
+    throw new Error('no price/decimals')
   const outMint = mint === USDC ? USDT : USDC // both have 6 decimals and trade at ~$1
   const raw = Math.round((SELL_USD / priceUsd) * 10 ** decimals)
   if (!(raw >= 1) || raw > 1.8e19) throw new Error('amount out of range') // u64
   const amount = BigInt(raw).toString()
   const url = `${JUP_QUOTE}?inputMint=${mint}&outputMint=${outMint}&amount=${amount}&slippageBps=300`
   // Up to 2 tries inside the budget: the first call of a cold function sometimes spends most of it on TLS.
-  const r = await fetchImpl(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(SELL_BUDGET_MS + 1500) })
+  const r = await fetchImpl(url, {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(SELL_BUDGET_MS + 1500),
+  })
   const checkedAt = new Date().toISOString()
   const inUsd = Math.round((raw / 10 ** decimals) * priceUsd * 100) / 100
   if (r.status === 400) {
     const j = await r.json().catch(() => null)
-    if (j && NO_ROUTE_CODES.has(j.errorCode)) return { routable: false, priceImpactPct: null, inUsd, outUsd: null, outMint, checkedAt, error: j.errorCode }
+    if (j && NO_ROUTE_CODES.has(j.errorCode))
+      return { routable: false, priceImpactPct: null, inUsd, outUsd: null, outMint, checkedAt, error: j.errorCode }
     throw new Error(`jupiter 400 ${j?.errorCode ?? ''}`)
   }
   if (!r.ok) throw new Error(`jupiter ${r.status}`)
@@ -81,10 +89,16 @@ export function cachedSell(mint, priceUsd, decimals) {
 // Sell check started as soon as the token's price and decimals arrive. Resolves within the budget (null if not done).
 export function sellHook(mint, deadline) {
   let start
-  const value = new Promise((res) => { start = res }).then((tok) => {
+  const value = new Promise((res) => {
+    start = res
+  }).then((tok) => {
     if (!tok || !(tok.priceUsd > 0) || !Number.isInteger(tok.decimals)) return null
     const ms = Math.min(SELL_BUDGET_MS, deadline - Date.now())
-    return within(cachedSell(mint, tok.priceUsd, tok.decimals).catch(() => null), ms, null)
+    return within(
+      cachedSell(mint, tok.priceUsd, tok.decimals).catch(() => null),
+      ms,
+      null,
+    )
   })
   return { value, onToken: start }
 }
@@ -99,22 +113,87 @@ export const PINNED = [
   { id: 'solana', name: 'Solana', symbol: 'SOL', realMint: 'So11111111111111111111111111111111111111112' },
   { id: 'usd-coin', name: 'USDC', symbol: 'USDC', realMint: USDC },
   { id: 'tether', name: 'Tether', symbol: 'USDT', realMint: USDT },
-  { id: 'jupiter-exchange-solana', name: 'Jupiter', symbol: 'JUP', realMint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN' },
+  {
+    id: 'jupiter-exchange-solana',
+    name: 'Jupiter',
+    symbol: 'JUP',
+    realMint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+  },
   { id: 'bonk', name: 'Bonk', symbol: 'BONK', realMint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263' },
   { id: 'seeker', name: 'Seeker', symbol: 'SKR', realMint: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3' },
   { id: 'dogwifcoin', name: 'dogwifhat', symbol: 'WIF', realMint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm' },
-  { id: 'pyth-network', name: 'Pyth Network', symbol: 'PYTH', realMint: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3' },
+  {
+    id: 'pyth-network',
+    name: 'Pyth Network',
+    symbol: 'PYTH',
+    realMint: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3',
+  },
   { id: 'jito-governance-token', name: 'Jito', symbol: 'JTO', realMint: 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL' },
   { id: 'raydium', name: 'Raydium', symbol: 'RAY', realMint: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R' },
-  { id: 'official-trump', name: 'Official Trump', symbol: 'TRUMP', realMint: '6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN' },
+  {
+    id: 'official-trump',
+    name: 'Official Trump',
+    symbol: 'TRUMP',
+    realMint: '6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN',
+  },
 ]
 
 // Cyrillic / Greek letters that look like Latin ones: "ВОNК" (Cyrillic В, О, К) must still match BONK.
 const LOOKALIKE = {
-  А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', Х: 'X', У: 'Y', І: 'I', Ј: 'J', Ѕ: 'S',
-  а: 'A', в: 'B', е: 'E', к: 'K', м: 'M', н: 'H', о: 'O', р: 'P', с: 'C', т: 'T', х: 'X', у: 'Y', і: 'I', ј: 'J', ѕ: 'S',
-  Α: 'A', Β: 'B', Ε: 'E', Ζ: 'Z', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N', Ο: 'O', Ρ: 'P', Τ: 'T', Υ: 'Y', Χ: 'X',
-  α: 'A', ε: 'E', ι: 'I', κ: 'K', ν: 'V', ο: 'O', ρ: 'P', τ: 'T', υ: 'U', χ: 'X',
+  А: 'A',
+  В: 'B',
+  Е: 'E',
+  К: 'K',
+  М: 'M',
+  Н: 'H',
+  О: 'O',
+  Р: 'P',
+  С: 'C',
+  Т: 'T',
+  Х: 'X',
+  У: 'Y',
+  І: 'I',
+  Ј: 'J',
+  Ѕ: 'S',
+  а: 'A',
+  в: 'B',
+  е: 'E',
+  к: 'K',
+  м: 'M',
+  н: 'H',
+  о: 'O',
+  р: 'P',
+  с: 'C',
+  т: 'T',
+  х: 'X',
+  у: 'Y',
+  і: 'I',
+  ј: 'J',
+  ѕ: 'S',
+  Α: 'A',
+  Β: 'B',
+  Ε: 'E',
+  Ζ: 'Z',
+  Η: 'H',
+  Ι: 'I',
+  Κ: 'K',
+  Μ: 'M',
+  Ν: 'N',
+  Ο: 'O',
+  Ρ: 'P',
+  Τ: 'T',
+  Υ: 'Y',
+  Χ: 'X',
+  α: 'A',
+  ε: 'E',
+  ι: 'I',
+  κ: 'K',
+  ν: 'V',
+  ο: 'O',
+  ρ: 'P',
+  τ: 'T',
+  υ: 'U',
+  χ: 'X',
 }
 export function normSymbol(s) {
   if (typeof s !== 'string') return ''
@@ -146,11 +225,16 @@ async function loadTop(key) {
   const byId = new Map()
   for (const c of pages.flat()) {
     if (!c?.id || !c.symbol) continue
-    byId.set(c.id, { rank: c.market_cap_rank ?? null, marketCap: typeof c.market_cap === 'number' ? c.market_cap : null })
+    byId.set(c.id, {
+      rank: c.market_cap_rank ?? null,
+      marketCap: typeof c.market_cap === 'number' ? c.market_cap : null,
+    })
     const sym = normSymbol(c.symbol)
     if (!sym) continue
     if (!bySymbol.has(sym)) bySymbol.set(sym, [])
-    bySymbol.get(sym).push({ id: c.id, name: c.name ?? c.id, symbol: String(c.symbol).toUpperCase(), rank: c.market_cap_rank ?? null })
+    bySymbol
+      .get(sym)
+      .push({ id: c.id, name: c.name ?? c.id, symbol: String(c.symbol).toUpperCase(), rank: c.market_cap_rank ?? null })
   }
   if (bySymbol.size < 100) throw new Error('coins/markets too short')
   return { bySymbol, byId }
@@ -171,7 +255,9 @@ export function topCoins(key) {
         if (top) return top.lists
         throw e
       })
-      .finally(() => { topInflight = null })
+      .finally(() => {
+        topInflight = null
+      })
   }
   return topInflight
 }
@@ -217,13 +303,24 @@ export function jupiterImpostor(mint, sym, coingeckoId, jup) {
   const refs = jup.bySymbol(sym).filter((r) => r.id !== mint)
   if (!refs.length) return null
   const best = refs.slice().sort((a, b) => (b.mcap ?? 0) - (a.mcap ?? 0))[0]
-  return { id: best.id, name: best.name, symbol: best.symbol, realMint: best.id, marketCapRank: null, source: 'jupiter' }
+  return {
+    id: best.id,
+    name: best.name,
+    symbol: best.symbol,
+    realMint: best.id,
+    marketCapRank: null,
+    source: 'jupiter',
+  }
 }
 
 export async function impostorOf({ mint, symbol, coingeckoId }, key, budgetMs = 1000, jup = null) {
   const sym = normSymbol(symbol)
   if (!sym) return null
-  const lists = await within(topCoins(key).catch(() => null), budgetMs, null)
+  const lists = await within(
+    topCoins(key).catch(() => null),
+    budgetMs,
+    null,
+  )
   const fromTop = lists?.bySymbol.get(sym) ?? []
   const pinned = PINNED.filter((p) => p.symbol === sym)
   const rankOf = (id) => lists?.byId.get(id)?.rank ?? null
@@ -237,9 +334,20 @@ export async function impostorOf({ mint, symbol, coingeckoId }, key, budgetMs = 
   const coin = d.coin
   let realMint = coin.realMint
   if (realMint === undefined) {
-    realMint = await within(realSolanaMint(coin.id, key).catch(() => undefined), budgetMs, undefined)
+    realMint = await within(
+      realSolanaMint(coin.id, key).catch(() => undefined),
+      budgetMs,
+      undefined,
+    )
     if (realMint === undefined) return null
     if (realMint === mint) return null
   }
-  return { id: coin.id, name: coin.name, symbol: coin.symbol, realMint: realMint ?? null, marketCapRank: coin.rank ?? null, source: 'coingecko' }
+  return {
+    id: coin.id,
+    name: coin.name,
+    symbol: coin.symbol,
+    realMint: realMint ?? null,
+    marketCapRank: coin.rank ?? null,
+    source: 'coingecko',
+  }
 }

@@ -27,9 +27,13 @@ function canonical(p) {
 }
 
 async function hmacHex(secret, text) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [
-    'sign',
-  ])
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)))
   return Array.from(sig, (b) => b.toString(16).padStart(2, '0')).join('')
 }
@@ -95,7 +99,8 @@ export async function verifyRequest(body, env = {}, { now = Date.now(), seekerTo
   const signedMessage = bytesOf(body.signedMessage)
   if (!signature) return bad('signature must be 64 bytes.')
   if (!signedMessage) return bad('signedMessage must be a byte array.')
-  if (!payload || typeof payload !== 'object' || typeof nonce !== 'string' || payload.nonce !== nonce) return deny('Unknown nonce.')
+  if (!payload || typeof payload !== 'object' || typeof nonce !== 'string' || payload.nonce !== nonce)
+    return deny('Unknown nonce.')
   // The payload must be one this server issued (HMAC) and still valid.
   const expected = (await hmacHex(secret, canonical(payload))).slice(0, 32)
   if (!timingSafeEqual(expected, nonce)) return deny('Unknown nonce.')
@@ -106,8 +111,13 @@ export async function verifyRequest(body, env = {}, { now = Date.now(), seekerTo
   // The key comes only from `address`: verifySignIn alone does not bind the key to the address.
   let ok = false
   try {
-    const input = Object.fromEntries([...FIELDS, 'nonce'].filter((k) => typeof payload[k] === 'string').map((k) => [k, payload[k]]))
-    ok = verifySignIn({ ...input, address }, { account: { address, publicKey, chains: [], features: [] }, signature, signedMessage })
+    const input = Object.fromEntries(
+      [...FIELDS, 'nonce'].filter((k) => typeof payload[k] === 'string').map((k) => [k, payload[k]]),
+    )
+    ok = verifySignIn(
+      { ...input, address },
+      { account: { address, publicKey, chains: [], features: [] }, signature, signedMessage },
+    )
   } catch {
     ok = false
   }
@@ -117,7 +127,9 @@ export async function verifyRequest(body, env = {}, { now = Date.now(), seekerTo
   try {
     const list = seekerTokens
       ? await seekerTokens(address)
-      : await getSeekerGenesisTokens(createSolanaRpc(rpcUrl(env)), toAddress(address), { abortSignal: AbortSignal.timeout(6000) })
+      : await getSeekerGenesisTokens(createSolanaRpc(rpcUrl(env)), toAddress(address), {
+          abortSignal: AbortSignal.timeout(6000),
+        })
     mints = list.map((t) => String(t.mint))
   } catch {
     used.delete(nonce) // the user may retry the same signature after an RPC outage
@@ -127,7 +139,11 @@ export async function verifyRequest(body, env = {}, { now = Date.now(), seekerTo
 }
 
 function rpcUrl(env) {
-  return env.SOLANA_RPC || (typeof process !== 'undefined' ? process.env.SOLANA_RPC : '') || 'https://api.mainnet-beta.solana.com'
+  return (
+    env.SOLANA_RPC ||
+    (typeof process !== 'undefined' ? process.env.SOLANA_RPC : '') ||
+    'https://api.mainnet-beta.solana.com'
+  )
 }
 
 function reply(status, body) {
@@ -160,6 +176,8 @@ export async function handleSeeker(request, env = {}) {
     }
     return reply(404, { message: 'Not found.' })
   } catch (e) {
-    return reply(e?.status === 503 ? 503 : 500, { message: e?.status === 503 ? 'Seeker verification is not configured.' : 'Server error.' })
+    return reply(e?.status === 503 ? 503 : 500, {
+      message: e?.status === 503 ? 'Seeker verification is not configured.' : 'Server error.',
+    })
   }
 }
