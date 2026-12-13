@@ -10,7 +10,9 @@ import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/c
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
-const identity: AppIdentity = { name: 'Token Scout', uri: 'token-scout://token-scout' }
+// The wallet checks this https identity against /.well-known/assetlinks.json on the proxy (package name + release
+// certificate), so wallets show Token Scout as verified instead of "Verification failed". icon is relative to uri.
+const identity: AppIdentity = { icon: 'icon.png', name: 'Token Scout', uri: 'https://token-scout-proxy.vercel.app' }
 const queryClient = new QueryClient()
 
 // React Native has no window focus events: tell react-query when the app comes back to the foreground,
