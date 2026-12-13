@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.romanyatsemirskyi.tokenscout",
+      "sha256_cert_fingerprints": [
+        "4E:0B:2A:16:51:F0:CE:16:51:0F:70:55:F3:94:A2:56:E4:F4:0A:E4:C9:3A:2B:6F:B0:13:BB:46:6A:96:35:A9"
+      ]
+    }
+  }
+]

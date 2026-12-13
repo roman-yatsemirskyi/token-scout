@@ -151,7 +151,7 @@ Caches on the proxy: reports 60 s (10 s when linked-wallet data is still partial
 Android app (Expo / React Native, official Solana Mobile template expo-kit-wallet)
    │  HTTPS, no secrets
    ▼
-Token Scout proxy (server/handler.mjs — live at https://token-scout-proxy.vercel.app)
+Token Scout proxy (server/: handler routes · report · radar · linked · onchain · dex fallback · guards · seeker — live at https://token-scout-proxy.vercel.app)
    │  rate limit · sanitize · cache · fallback
    ▼
 CoinGecko API (onchain + simple price) → fallback: GeckoTerminal public API → DexScreener
