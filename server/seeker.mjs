@@ -8,7 +8,7 @@ import { address as toAddress, getAddressEncoder, createSolanaRpc } from '@solan
 import { verifySignIn } from '@solana/wallet-standard-util'
 import { getSeekerGenesisTokens } from '@solana-mobile/skr-genesis-token'
 
-export const SIWS_DOMAIN = 'token-scout'
+export const SIWS_DOMAIN = 'token-scout-proxy.vercel.app'
 export const SIWS_URI = 'https://token-scout-proxy.vercel.app'
 export const SIWS_STATEMENT =
   'Sign in to Token Scout. This proves you own this wallet; it costs nothing and moves no funds.'
