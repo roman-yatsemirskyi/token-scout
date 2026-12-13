@@ -239,7 +239,7 @@ function RiskSummary({
           Share the result
         </Text>
       </Pressable>
-      {self ? (
+      {data.some((h) => h.report) ? (
         <Pressable
           accessibilityRole="button"
           className="mt-1 flex-row items-center gap-1 self-start"
@@ -248,7 +248,7 @@ function RiskSummary({
           <Ionicons color={color} name="shield-outline" size={16} />
           <Text className="font-semibold" style={{ color }}>
             {guarded === null
-              ? 'Guard my tokens: alert me if insiders sell'
+              ? `Guard ${self ? 'my' : 'these'} tokens: alert me if insiders sell`
               : guarded > 0
                 ? `Guarding ${guarded} more ${guarded === 1 ? 'token' : 'tokens'} · see Watchlist`
                 : 'All these tokens are already guarded'}

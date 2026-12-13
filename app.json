@@ -10,7 +10,7 @@
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "package": "com.romanyatsemirskyi.tokenscout",
       "predictiveBackGestureEnabled": false,
-      "versionCode": 4
+      "versionCode": 5
     },
     "experiments": {
       "reactCompiler": true,
@@ -79,6 +79,6 @@
       "favicon": "./assets/images/favicon.png",
       "output": "static"
     },
-    "version": "1.4.0"
+    "version": "1.4.1"
   }
 }

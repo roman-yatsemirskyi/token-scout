@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react'
+import { getBase58Decoder } from '@solana/kit'
 import { getExplorerUrl, useMobileWallet } from '@wallet-ui/react-native-kit'
 import { confirmOwner } from '@/features/scout/guard'
 import { Button } from 'heroui-native/button'
@@ -10,7 +11,6 @@ import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { executeWalletSignAndSendTransaction } from '@/features/wallet/util/execute-wallet-sign-and-send-transaction'
-import { executeWalletSignMessage } from '@/features/wallet/util/execute-wallet-sign-message'
 
 import { friendlyError, isTokenAddress, useTokenReport } from './api'
 import { useMoney } from './currency'
@@ -290,7 +290,10 @@ function ScoutFeatureRecord({ memo }: { memo: string }) {
         setResult({ ok: true, signature, text: 'Recorded onchain.' })
       } else {
         // Free: the wallet signs the verdict text (no transaction, no fee). Anyone can verify it with the address.
-        const proof = await executeWalletSignMessage({ signMessages: wallet.signMessages, text: memo })
+        const signed = await wallet.signMessages(new TextEncoder().encode(memo))
+        if (!signed?.length) throw new Error('The wallet returned no signature.')
+        // MWA returns the message followed by the 64-byte ed25519 signature: show the signature itself.
+        const proof = getBase58Decoder().decode(signed.length > 64 ? signed.slice(-64) : signed)
         setResult({ ok: true, proof, text: 'Verdict signed by your wallet.' })
       }
     } catch (e) {

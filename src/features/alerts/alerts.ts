@@ -55,7 +55,7 @@ export async function askPermissionOnFirstWatch() {
   }
   Alert.alert(
     'Alerts for starred tokens',
-    'Token Scout can re-check your watchlist in the background and notify you when a token gets riskier. Allow notifications?',
+    'Token Scout can re-check your watchlist in the background and notify you when a token gets riskier or its insiders start selling. Allow notifications?',
     [
       { style: 'cancel', text: 'Not now' },
       {
