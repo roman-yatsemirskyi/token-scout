@@ -4,7 +4,8 @@
     "android": "expo run:android",
     "android:build": "expo prebuild -p android",
     "build": "tsc --noEmit && npm run android:build",
-    "ci": "tsc --noEmit && npm run lint:check && npm run format:check && npm run android:build",
+    "ci": "tsc --noEmit && npm run lint:check && npm run format:check && npm test && npm run android:build",
+    "test": "jiti scripts/test-insider-exit.mts && node --experimental-strip-types scripts/test-siws.mts",
     "dev": "expo start --clear --dev-client --reset-cache",
     "doctor": "npx -y expo-doctor@latest",
     "format": "prettier --write .",
@@ -84,6 +85,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~58.0.4",
+    "jiti": "^2.7.0",
     "prettier": "^3.9.6",
     "typescript": "~6.0.3"
   },
