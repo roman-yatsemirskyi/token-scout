@@ -1,5 +1,5 @@
 // Token report: pool selection, CoinGecko client calls, full report assembly, FX. Split out of handler.mjs; behavior unchanged.
-import { CACHE_SECONDS, NET, cache, cg, cleanText, num, stats } from './core.mjs'
+import { CACHE_SECONDS, NET, cache, cg, cleanText, safeImage, num, stats } from './core.mjs'
 import { dexReport } from './dex.mjs'
 import { QUOTE_MINTS } from './onchain.mjs'
 import { PARTIAL_CACHE_SECONDS, buildFullReport, holderLabel, partialReports, rpcHolderLabel } from './linked.mjs'
@@ -218,7 +218,7 @@ export async function buildReport(address, key, hooks = {}) {
       address,
       name: cleanText(ia.name ?? ta.name),
       symbol: cleanText(ia.symbol ?? ta.symbol, 16),
-      image: ia.image?.small ?? ia.image_url ?? ta.image_url ?? null,
+      image: safeImage(ia.image?.small ?? ia.image_url ?? ta.image_url),
       coingeckoId: ia.coingecko_coin_id ?? ta.coingecko_coin_id ?? null,
       priceUsd: num(ta.price_usd),
       fdvUsd: num(ta.fdv_usd),

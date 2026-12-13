@@ -27,6 +27,25 @@ export function cleanText(v, max = 64) {
   return s.length > max ? s.slice(0, max - 1) + '…' : s
 }
 
+// Token logos load straight from the user's phone, so only pass https images from known data CDNs:
+// an arbitrary host in token metadata would otherwise learn the user's IP. Anything else -> initials avatar.
+const IMAGE_HOSTS = new Set([
+  'coin-images.coingecko.com',
+  'assets.coingecko.com',
+  'assets.geckoterminal.com',
+  'dd.dexscreener.com',
+  'cdn.dexscreener.com',
+])
+export function safeImage(v) {
+  if (typeof v !== 'string' || v.length > 300) return null
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' && IMAGE_HOSTS.has(u.hostname) ? u.href : null
+  } catch {
+    return null
+  }
+}
+
 export async function cgOnce(base, path, key, timeoutMs) {
   const url = base + path
   const headers = { accept: 'application/json' }

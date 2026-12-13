@@ -1,6 +1,6 @@
 // Radar: trending / new Solana pools with a quick risk score. Split out of handler.mjs; behavior unchanged.
 import { impostorOf, topCoins, topCoinsNow } from './guards.mjs'
-import { NET, cg, cleanText, num } from './core.mjs'
+import { NET, cg, cleanText, safeImage, num } from './core.mjs'
 import {
   EXTRAS_TTL_MS,
   TOKEN_2022_PROGRAM,
@@ -306,7 +306,7 @@ export async function buildRadar(kind, key, env = {}) {
       address: mint,
       symbol: cleanText(ia.symbol ?? (poolName ? poolName.split(' / ')[0] : null), 16),
       name: cleanText(ia.name),
-      image: ia.image?.small ?? ia.image_url ?? null,
+      image: safeImage(ia.image?.small ?? ia.image_url),
       poolAddress: a.address ?? null,
       poolName: cleanText(poolName),
       dex: p.relationships?.dex?.data?.id ?? null,

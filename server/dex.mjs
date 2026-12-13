@@ -1,5 +1,5 @@
 // Independent fallback: DexScreener (when both CoinGecko endpoints fail). Split out of handler.mjs; behavior unchanged.
-import { cleanText, num, stats } from './core.mjs'
+import { cleanText, safeImage, num, stats } from './core.mjs'
 
 // ---------- Independent fallback: DexScreener (when both CoinGecko endpoints fail) ----------
 // A reduced report: price, pools, liquidity, age. Holder data and CoinGecko scores are null, so the app shows those
@@ -27,7 +27,7 @@ export async function dexReport(address) {
       address,
       name: cleanText(b.name),
       symbol: cleanText(b.symbol, 16),
-      image: top[0].info?.imageUrl ?? null,
+      image: safeImage(top[0].info?.imageUrl),
       coingeckoId: null,
       priceUsd: num(top[0].priceUsd),
       fdvUsd: num(top[0].fdv),
