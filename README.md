@@ -6,7 +6,7 @@
 
 Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobile Apps track. Runs on any Android 10+ phone; best on Solana Seeker.
 
-**⬇ APK:** [TokenScout.apk (v1.3.0)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.3.0/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc)
+**⬇ APK:** [TokenScout.apk (v1.4.1)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.1/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc)
 
 > **Not financial advice.** Token Scout reads public onchain and market data and explains the risk it finds. A good score is not a guarantee, and a bad score is not an accusation. Always do your own research.
 
