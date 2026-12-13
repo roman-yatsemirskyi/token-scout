@@ -4,7 +4,7 @@ import { getExplorerUrl, useMobileWallet } from '@wallet-ui/react-native-kit'
 import { confirmOwner } from '@/features/scout/guard'
 import { Button } from 'heroui-native/button'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, Linking, Text, View } from 'react-native'
+import { ActivityIndicator, Linking, Modal, Pressable, Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
@@ -225,31 +225,16 @@ function ScoutFeatureActions({ report, verdict }: { report: ScoutReport; verdict
   const t = report.token
   const ticker = t.symbol ?? 'token'
 
+  const [confirm, setConfirm] = useState<null | 'high' | 'careful'>(null)
+  const go = () => {
+    setConfirm(null)
+    void Linking.openURL(`https://jup.ag/swap/SOL-${t.address}`).catch(() => {})
+  }
+
   function openJupiter() {
-    const go = () => void Linking.openURL(`https://jup.ag/swap/SOL-${t.address}`).catch(() => {})
-    if (verdict.label === 'High risk') {
-      Alert.alert(
-        `High-risk token (${verdict.score}/100). Are you sure?`,
-        `${verdict.summary}\n\nYou could lose everything you put into ${ticker}.`,
-        // Android shows the last button as the main (accented) one: that is the safe choice. iOS bolds "cancel".
-        [
-          { onPress: go, style: 'destructive', text: 'Open anyway' },
-          { style: 'cancel', text: 'Keep me safe' },
-        ],
-        { cancelable: true },
-      )
-    } else if (verdict.label === 'Be careful') {
-      Alert.alert(
-        `Be careful — ${verdict.score}/100`,
-        'This token has warning signs. Only trade what you can afford to lose.',
-        [
-          { style: 'cancel', text: 'Cancel' },
-          { onPress: go, text: 'Open Jupiter' },
-        ],
-      )
-    } else {
-      go()
-    }
+    if (verdict.label === 'High risk') setConfirm('high')
+    else if (verdict.label === 'Be careful') setConfirm('careful')
+    else go()
   }
 
   return (
@@ -258,6 +243,23 @@ function ScoutFeatureActions({ report, verdict }: { report: ScoutReport; verdict
       <Button onPress={openJupiter} variant={verdict.label === 'High risk' ? 'danger-soft' : 'outline'}>
         {`Buy ${ticker} on Jupiter ↗`}
       </Button>
+      <ScoutFeatureConfirmSheet
+        message={
+          confirm === 'high'
+            ? `${verdict.summary}\n\nYou could lose everything you put into ${ticker}.`
+            : 'This token has warning signs. Only trade what you can afford to lose.'
+        }
+        onCancel={() => setConfirm(null)}
+        onConfirm={go}
+        safeLabel={confirm === 'high' ? 'Keep me safe' : 'Cancel'}
+        riskyLabel={confirm === 'high' ? 'Open anyway' : 'Open Jupiter'}
+        title={
+          confirm === 'high'
+            ? `High-risk token (${verdict.score}/100). Are you sure?`
+            : `Be careful — ${verdict.score}/100`
+        }
+        visible={confirm !== null}
+      />
       <Text className="text-center text-xs text-neutral-500">
         The swap opens in Jupiter. Token Scout never touches your funds.
       </Text>
@@ -392,10 +394,45 @@ function ScoutFeatureInsiderWatch({ address, report }: { address: string; report
       ) : (
         <Text className="text-sm leading-5 text-neutral-600 dark:text-neutral-300">
           {since
-            ? `Watching ${item.insiders?.holders.length ?? 0} top wallets and ${item.insiders?.groups.length ?? 0} linked groups since ${since.toLocaleDateString()}. No insider selling so far.`
+            ? `Watching ${item.insiders?.holders.length ?? 0} top wallets and ${item.insiders?.groups.length ?? 0} linked groups since ${since.toLocaleDateString('en-US', { day: 'numeric', month: 'short' })}. No insider selling so far.`
             : 'Watching starts with the next check.'}
         </Text>
       )}
     </ScoutUiSection>
+  )
+}
+
+// Our own bottom sheet instead of the system dialog: the safe choice is the big filled button,
+// the risky one is a small red text button under it.
+function ScoutFeatureConfirmSheet({
+  message,
+  onCancel,
+  onConfirm,
+  riskyLabel,
+  safeLabel,
+  title,
+  visible,
+}: {
+  message: string
+  onCancel: () => void
+  onConfirm: () => void
+  riskyLabel: string
+  safeLabel: string
+  title: string
+  visible: boolean
+}) {
+  return (
+    <Modal animationType="slide" onRequestClose={onCancel} statusBarTranslucent transparent visible={visible}>
+      <Pressable accessibilityLabel="Close" className="flex-1 bg-black/50" onPress={onCancel} />
+      <View className="gap-3 rounded-t-3xl bg-white px-5 pb-8 pt-5 dark:bg-neutral-900">
+        <View className="h-1 w-10 self-center rounded-full bg-neutral-300 dark:bg-neutral-700" />
+        <Text className="text-lg font-semibold text-red-600 dark:text-red-400">{title}</Text>
+        <Text className="text-base text-neutral-700 dark:text-neutral-300">{message}</Text>
+        <Button onPress={onCancel}>{safeLabel}</Button>
+        <Pressable accessibilityRole="button" className="items-center py-2" onPress={onConfirm}>
+          <Text className="text-base font-medium text-red-600 dark:text-red-400">{riskyLabel}</Text>
+        </Pressable>
+      </View>
+    </Modal>
   )
 }

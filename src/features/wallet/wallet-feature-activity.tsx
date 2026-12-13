@@ -24,14 +24,16 @@ type WalletActivityGroup = {
 
 type WalletActivityTransaction = NonNullable<ReturnType<typeof useGetTransactionSignatures>['data']>[number]
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
+// One time format across the app: US English, 12-hour.
+const dateFormatter = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
 })
 
-const timeFormatter = new Intl.DateTimeFormat(undefined, {
+const timeFormatter = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric',
+  hour12: true,
   minute: '2-digit',
 })
 
