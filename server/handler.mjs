@@ -19,9 +19,21 @@ function num(v) {
   return Number.isFinite(n) ? n : null
 }
 
-// timeoutMs: only for optional calls (their callers .catch() to null), so a slow provider cannot stall the report.
-async function cg(path, key, timeoutMs = 0) {
-  const url = (key ? PRO : PUBLIC) + path
+// Provider health counters (read by /api/health?deep=1 and the structured log line).
+export const stats = { cgFallback: 0, dexFallback: 0, rateLimited: 0, since: new Date().toISOString() }
+
+// Display text from a token's own metadata is attacker-controlled: strip control and bidi characters (they can
+// reverse or hide parts of a name), the "|" used as the field separator in on-chain verdict memos, and cap the length.
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f­؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ|]/g
+export function cleanText(v, max = 64) {
+  if (v === null || v === undefined) return null
+  const s = String(v).normalize('NFKC').replace(UNSAFE_CHARS, '').replace(/\s+/g, ' ').trim()
+  if (!s) return null
+  return s.length > max ? s.slice(0, max - 1) + '…' : s
+}
+
+async function cgOnce(base, path, key, timeoutMs) {
+  const url = base + path
   const headers = { accept: 'application/json' }
   if (key) headers['x-cg-pro-api-key'] = key
   for (let attempt = 0; ; attempt++) {
@@ -32,8 +44,85 @@ async function cg(path, key, timeoutMs = 0) {
       continue
     }
     if (r.status === 429) throw Object.assign(new Error('rate limited'), { rateLimited: true })
-    if (!r.ok) throw new Error(`coingecko ${r.status} on ${path.split('?')[0]}`)
+    if (!r.ok) throw Object.assign(new Error(`coingecko ${r.status} on ${path.split('?')[0]}`), { status: r.status })
     return r.json()
+  }
+}
+
+// timeoutMs: only for optional calls (their callers .catch() to null), so a slow provider cannot stall the report.
+// Fallback: when the Pro API fails (outage, bad key, quota), the same onchain data is asked once from the free public
+// GeckoTerminal API, so a CoinGecko Pro problem does not take the whole app down.
+async function cg(path, key, timeoutMs = 0) {
+  if (!key) return cgOnce(PUBLIC, path, '', timeoutMs)
+  try {
+    return await cgOnce(PRO, path, key, timeoutMs)
+  } catch (e) {
+    if (timeoutMs && e?.name === 'TimeoutError') throw e // optional call: its caller already falls back to null
+    stats.cgFallback++
+    stats.lastFallbackAt = Date.now()
+    return cgOnce(PUBLIC, path, '', timeoutMs)
+  }
+}
+
+// ---------- Independent fallback: DexScreener (when both CoinGecko endpoints fail) ----------
+// A reduced report: price, pools, liquidity, age. Holder data and CoinGecko scores are null, so the app shows those
+// checks as "unknown" instead of guessing. The report says where its data came from.
+const DEX = 'https://api.dexscreener.com'
+export async function dexReport(address) {
+  const r = await fetch(`${DEX}/token-pairs/v1/solana/${address}`, {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(4000),
+  })
+  if (!r.ok) throw new Error(`dexscreener ${r.status}`)
+  const pairs = (await r.json()) ?? []
+  const own = (Array.isArray(pairs) ? pairs : []).filter((p) => p?.baseToken?.address === address)
+  if (!own.length) return null
+  own.sort((a, b) => (num(b?.liquidity?.usd) ?? 0) - (num(a?.liquidity?.usd) ?? 0))
+  const top = own.slice(0, 5)
+  const created = own.map((p) => num(p.pairCreatedAt)).filter((x) => x !== null)
+  const b = top[0].baseToken ?? {}
+  stats.dexFallback++
+  return {
+    source: 'dexscreener',
+    degraded: true,
+    fetchedAt: new Date().toISOString(),
+    token: {
+      address,
+      name: cleanText(b.name),
+      symbol: cleanText(b.symbol, 16),
+      image: top[0].info?.imageUrl ?? null,
+      coingeckoId: null,
+      priceUsd: num(top[0].priceUsd),
+      fdvUsd: num(top[0].fdv),
+      marketCapUsd: num(top[0].marketCap),
+      totalReserveUsd: own.reduce((s, p) => s + (num(p?.liquidity?.usd) ?? 0), 0),
+      gtScore: null,
+      gtVerified: null,
+      mintAuthority: null,
+      freezeAuthority: null,
+      isHoneypot: null,
+      holdersCount: null,
+      top10Pct: null,
+      devHoldingPct: null,
+      websites: [],
+      twitter: null,
+      lockedLiquidityPct: null,
+      lockedLiquidityPool: null,
+      topHolders: [],
+      oldestPoolCreatedAt: created.length ? new Date(Math.min(...created)).toISOString() : null,
+    },
+    pools: top.map((p) => ({
+      address: p.pairAddress ?? null,
+      name: cleanText(`${p.baseToken?.symbol ?? '?'} / ${p.quoteToken?.symbol ?? '?'}`),
+      dex: p.dexId ?? null,
+      liquidityUsd: num(p?.liquidity?.usd),
+      createdAt: num(p.pairCreatedAt) !== null ? new Date(num(p.pairCreatedAt)).toISOString() : null,
+      buys24: num(p?.txns?.h24?.buys),
+      sells24: num(p?.txns?.h24?.sells),
+      volume24: num(p?.volume?.h24),
+      priceChange24: num(p?.priceChange?.h24),
+    })),
+    trades: null,
   }
 }
 
@@ -58,16 +147,28 @@ function b58decode(s) {
     n = n * 58n + BigInt(i)
   }
   const bytes = []
-  while (n > 0n) { bytes.unshift(Number(n & 255n)); n >>= 8n }
-  for (const c of s) { if (c === '1') bytes.unshift(0); else break }
+  while (n > 0n) {
+    bytes.unshift(Number(n & 255n))
+    n >>= 8n
+  }
+  for (const c of s) {
+    if (c === '1') bytes.unshift(0)
+    else break
+  }
   return Uint8Array.from(bytes)
 }
 function b58encode(bytes) {
   let n = 0n
   for (const b of bytes) n = (n << 8n) | BigInt(b)
   let out = ''
-  while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n }
-  for (const b of bytes) { if (b === 0) out = '1' + out; else break }
+  while (n > 0n) {
+    out = B58[Number(n % 58n)] + out
+    n /= 58n
+  }
+  for (const b of bytes) {
+    if (b === 0) out = '1' + out
+    else break
+  }
   return out
 }
 
@@ -77,7 +178,11 @@ const modp = (a) => ((a % P) + P) % P
 function powp(b, e) {
   let r = 1n
   b = modp(b)
-  while (e > 0n) { if (e & 1n) r = (r * b) % P; b = (b * b) % P; e >>= 1n }
+  while (e > 0n) {
+    if (e & 1n) r = (r * b) % P
+    b = (b * b) % P
+    e >>= 1n
+  }
   return r
 }
 const ED_D = modp(-121665n * powp(121666n, P - 2n))
@@ -108,7 +213,10 @@ async function findPda(seeds, programId) {
     const parts = [...seeds, Uint8Array.of(bump), prog, tail]
     const buf = new Uint8Array(parts.reduce((s, p) => s + p.length, 0))
     let o = 0
-    for (const p of parts) { buf.set(p, o); o += p.length }
+    for (const p of parts) {
+      buf.set(p, o)
+      o += p.length
+    }
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf))
     if (!isOnCurve(h)) return b58encode(h)
   }
@@ -116,7 +224,11 @@ async function findPda(seeds, programId) {
 }
 
 function rpcUrl(env) {
-  return env.SOLANA_RPC || (typeof process !== 'undefined' ? process.env.SOLANA_RPC : '') || 'https://api.mainnet-beta.solana.com'
+  return (
+    env.SOLANA_RPC ||
+    (typeof process !== 'undefined' ? process.env.SOLANA_RPC : '') ||
+    'https://api.mainnet-beta.solana.com'
+  )
 }
 
 async function rpc(env, method, params, timeoutMs = EXTRA_TIMEOUT_MS, url = rpcUrl(env)) {
@@ -179,7 +291,10 @@ export async function onchainExtras(mint, env = {}) {
     mintAuthorityAddress: null,
     freezeAuthorityAddress: null,
   }
-  const pda = await findPda([new TextEncoder().encode('metadata'), b58decode(METADATA_PROGRAM), b58decode(mint)], METADATA_PROGRAM)
+  const pda = await findPda(
+    [new TextEncoder().encode('metadata'), b58decode(METADATA_PROGRAM), b58decode(mint)],
+    METADATA_PROGRAM,
+  )
   const res = await rpcAccounts(env, [mint, pda])
   const [mintAcc, metaAcc] = res?.value ?? []
   const info = mintAcc?.data?.parsed?.info
@@ -198,16 +313,22 @@ export async function onchainExtras(mint, env = {}) {
     const exts = Array.isArray(mintAcc.data?.parsed?.info?.extensions) ? mintAcc.data.parsed.info.extensions : []
     out.token2022Extensions = exts.map((e) => String(e.extension))
     for (const e of exts) {
-      if (e.extension === 'transferFeeConfig') out.transferFeeBps = num(e.state?.newerTransferFee?.transferFeeBasisPoints)
+      if (e.extension === 'transferFeeConfig')
+        out.transferFeeBps = num(e.state?.newerTransferFee?.transferFeeBasisPoints)
       if (e.extension === 'defaultAccountState') out.defaultAccountState = e.state?.accountState ?? null
       if (e.extension === 'tokenMetadata') t22Meta = e.state ?? null
       // PYUSD: transferHook { authority, programId: null } — a hook can be switched on, none runs today.
-      if (e.extension === 'transferHook') out.transferHookProgramId = typeof e.state?.programId === 'string' ? e.state.programId : null
+      if (e.extension === 'transferHook')
+        out.transferHookProgramId = typeof e.state?.programId === 'string' ? e.state.programId : null
     }
   }
   if (t22Meta !== undefined) out.metadataMutable = t22Meta ? t22Meta.updateAuthority != null : null
   else if (metaAcc?.owner === METADATA_PROGRAM && Array.isArray(metaAcc.data) && metaAcc.data[1] === 'base64') {
-    try { out.metadataMutable = parseMetaplexMutable(metaAcc.data[0]) } catch { out.metadataMutable = null }
+    try {
+      out.metadataMutable = parseMetaplexMutable(metaAcc.data[0])
+    } catch {
+      out.metadataMutable = null
+    }
   }
   return out
 }
@@ -224,7 +345,10 @@ export async function jupSearch(mint) {
   const t = list.find((x) => x?.id === mint)
   if (!t) return { verified: false, lst: false } // Jupiter does not list it at all
   const tags = Array.isArray(t.tags) ? t.tags : []
-  return { verified: t.isVerified === true || tags.includes('verified') || tags.includes('strict'), lst: tags.includes('lst') }
+  return {
+    verified: t.isVerified === true || tags.includes('verified') || tags.includes('strict'),
+    lst: tags.includes('lst'),
+  }
 }
 
 // Bulk lists (QA 14: per-mint search got HTTP 429 after ~5 calls, so cold instances returned jupVerified=null and
@@ -258,16 +382,25 @@ export function jupBulk() {
           const sym = normSymbol(t.symbol)
           if (!sym) continue
           if (!bySymbol.has(sym)) bySymbol.set(sym, [])
-          bySymbol.get(sym).push({ id: t.id, name: String(t.name ?? t.symbol), symbol: String(t.symbol).toUpperCase(), mcap: t.mcap })
+          bySymbol
+            .get(sym)
+            .push({ id: t.id, name: String(t.name ?? t.symbol), symbol: String(t.symbol).toUpperCase(), mcap: t.mcap })
         }
-        jupLists = { at: Date.now(), verified: new Set(vList.map((t) => t.id)), lst: new Set(lList.map((t) => t.id)), bySymbol }
+        jupLists = {
+          at: Date.now(),
+          verified: new Set(vList.map((t) => t.id)),
+          lst: new Set(lList.map((t) => t.id)),
+          bySymbol,
+        }
         return jupLists
       })
       .catch((e) => {
         if (jupLists) return jupLists
         throw e
       })
-      .finally(() => { jupListsInflight = null })
+      .finally(() => {
+        jupListsInflight = null
+      })
   }
   return jupListsInflight
 }
@@ -291,7 +424,9 @@ export async function jupStatus(mint, budgetMs = EXTRA_TIMEOUT_MS) {
   const search = cachedExtra('jup2:', mint, () => jupSearch(mint), JUP_TTL_MS, true)
   const first = await new Promise((res) => {
     let left = 2
-    const miss = () => { if (--left === 0) res(null) }
+    const miss = () => {
+      if (--left === 0) res(null)
+    }
     bulk.then(res, miss)
     search.then(res, miss)
     setTimeout(() => res(null), budgetMs)
@@ -386,9 +521,12 @@ function byDeadline(promise, deadline, fallback) {
   const left = deadline - Date.now()
   if (left <= 0) return Promise.resolve(fallback)
   let timer
-  return Promise.race([promise, new Promise((res) => { timer = setTimeout(() => res(fallback), left) })]).finally(() =>
-    clearTimeout(timer),
-  )
+  return Promise.race([
+    promise,
+    new Promise((res) => {
+      timer = setTimeout(() => res(fallback), left)
+    }),
+  ]).finally(() => clearTimeout(timer))
 }
 
 // Paced Helius call; a 429 is retried twice (getTransactionsForAddress hits 429 in bursts after ~70 calls at 9/s).
@@ -411,17 +549,22 @@ async function rpcPaced(env, method, params, deadline = Infinity) {
 
 // Who sent this wallet its first SOL: null if none of its first transactions is a SOL transfer into it.
 async function firstFunder(wallet, env, deadline = Infinity) {
-  const res = await rpcPaced(env, 'getTransactionsForAddress', [
-    wallet,
-    {
-      sortOrder: 'asc',
-      limit: LINKED_FIRST_TXS,
-      transactionDetails: 'full',
-      encoding: 'jsonParsed',
-      maxSupportedTransactionVersion: 1, // v1 transactions exist on mainnet; 0 makes the whole call fail
-      filters: { status: 'succeeded' },
-    },
-  ], deadline)
+  const res = await rpcPaced(
+    env,
+    'getTransactionsForAddress',
+    [
+      wallet,
+      {
+        sortOrder: 'asc',
+        limit: LINKED_FIRST_TXS,
+        transactionDetails: 'full',
+        encoding: 'jsonParsed',
+        maxSupportedTransactionVersion: 1, // v1 transactions exist on mainnet; 0 makes the whole call fail
+        filters: { status: 'succeeded' },
+      },
+    ],
+    deadline,
+  )
   const txs = Array.isArray(res?.data) ? res.data : null
   if (!txs) throw new Error('getTransactionsForAddress shape')
   for (const tx of txs) {
@@ -559,7 +702,13 @@ export async function linkedHolders(topHolders, env = {}, deadline = Infinity) {
     groups.push({ funder, wallets, pct })
   }
   const exchange = await Promise.all(
-    groups.map((g) => byDeadline(cachedExchange(g.funder, env, deadline).catch(() => undefined), deadline, undefined)),
+    groups.map((g) =>
+      byDeadline(
+        cachedExchange(g.funder, env, deadline).catch(() => undefined),
+        deadline,
+        undefined,
+      ),
+    ),
   )
   if (exchange.some((x) => x === undefined)) partial = true
   const excluded = groups.filter((_, i) => exchange[i] === true).map((g) => ({ ...g, reason: 'exchange' }))
@@ -621,7 +770,12 @@ async function rpcTopHoldersRaw(mint, env) {
     .map(([address, amount]) => ({ address, pct: (amount / total) * 100 }))
     .sort((a, b) => b.pct - a.pct)
     .slice(0, 10)
-    .map((h, i) => ({ rank: i + 1, address: h.address, label: holderLabel(h.address, rpcHolderLabel(h.address)), pct: Math.round(h.pct * 1e4) / 1e4 }))
+    .map((h, i) => ({
+      rank: i + 1,
+      address: h.address,
+      label: holderLabel(h.address, rpcHolderLabel(h.address)),
+      pct: Math.round(h.pct * 1e4) / 1e4,
+    }))
 }
 function rpcTopHolders(mint, env, deadline) {
   // One retry: right after launch the first RPC answer for a new mint sometimes fails (seen live: 0 holders, then 3).
@@ -636,7 +790,9 @@ function rpcTopHolders(mint, env, deadline) {
 // in parallel with the rest of the report. The whole block (RPC holders + funders) shares one budget.
 function linkedHook(mint, env, deadline) {
   let start
-  const holders = new Promise((res) => { start = res }).then(async (list) => {
+  const holders = new Promise((res) => {
+    start = res
+  }).then(async (list) => {
     if (list.length) return { list, source: 'coingecko' }
     const rpcList = await rpcTopHolders(mint, env, deadline)
     return { list: rpcList, source: rpcList.length ? 'rpc' : null }
@@ -649,7 +805,14 @@ function linkedHook(mint, env, deadline) {
 // labels excluded. For pump tokens the pool/curve holds 50-99%, which says nothing about a holder dumping on you.
 function top10ExPools(list) {
   if (!list?.length) return null
-  return Math.round(list.slice(0, 10).filter(isPersonWallet).reduce((s, h) => s + (h.pct ?? 0), 0) * 100) / 100
+  return (
+    Math.round(
+      list
+        .slice(0, 10)
+        .filter(isPersonWallet)
+        .reduce((s, h) => s + (h.pct ?? 0), 0) * 100,
+    ) / 100
+  )
 }
 
 const partialReports = new WeakSet() // bodies whose linked-holders data is partial: cached briefly
@@ -702,7 +865,11 @@ export async function buildFullReport(address, key, env = {}) {
     freezeAuthority: chainAuth ? oc.freezeAuthority : body.token.freezeAuthority,
     mintAuthorityAddress: chainAuth ? oc.mintAuthorityAddress : null,
     freezeAuthorityAddress: chainAuth ? oc.freezeAuthorityAddress : null,
-    authoritySource: chainAuth ? 'chain' : body.token.mintAuthority != null || body.token.freezeAuthority != null ? 'coingecko' : null,
+    authoritySource: chainAuth
+      ? 'chain'
+      : body.token.mintAuthority != null || body.token.freezeAuthority != null
+        ? 'coingecko'
+        : null,
     token2022Extensions: oc?.token2022Extensions ?? null,
     transferFeeBps: oc?.transferFeeBps ?? null,
     defaultAccountState: oc?.defaultAccountState ?? null,
@@ -753,26 +920,54 @@ export function isSuspiciousPool(p, address, partnerCaps = {}, now = Date.now(),
   // The spam pools these rules target are young or paired with a spam token, so they still fail A/B/C.
   const created0 = a.pool_created_at ? Date.parse(a.pool_created_at) : NaN
   const partner0 = poolPartner(p, address)
-  if (listed && liq >= 1_000_000 && Number.isFinite(created0) && now - created0 >= 90 * DAY_MS && partner0 && QUOTE_MINTS.has(partner0)) return null
+  if (
+    listed &&
+    liq >= 1_000_000 &&
+    Number.isFinite(created0) &&
+    now - created0 >= 90 * DAY_MS &&
+    partner0 &&
+    QUOTE_MINTS.has(partner0)
+  )
+    return null
   // Rule A skips a quiet but real pool against SOL/USDC/USDT that is 30+ days old and under $1M (B still applies):
   // MYRO's main pool $MYRO/USDC ($126K, $262 volume) was dropped and MYRO read "$2.4K liquidity", lock 0% from a dust pool.
-  const quietReal = liq < 1_000_000 && Number.isFinite(created0) && now - created0 >= 30 * DAY_MS && partner0 && QUOTE_MINTS.has(partner0)
+  const quietReal =
+    liq < 1_000_000 &&
+    Number.isFinite(created0) &&
+    now - created0 >= 30 * DAY_MS &&
+    partner0 &&
+    QUOTE_MINTS.has(partner0)
   if (!quietReal && vol < 10_000 && liq > 50 * (vol + 1000)) return 'A'
   if (liq > 1_000_000 && liq > 100 * vol) return 'B'
   const created = a.pool_created_at ? Date.parse(a.pool_created_at) : NaN
   const partner = poolPartner(p, address)
   const cap = partnerCaps[partner]
-  if (Number.isFinite(created) && now - created < 30 * DAY_MS && partner && !QUOTE_MINTS.has(partner) && cap && liq >= 0.8 * cap) return 'C'
+  if (
+    Number.isFinite(created) &&
+    now - created < 30 * DAY_MS &&
+    partner &&
+    !QUOTE_MINTS.has(partner) &&
+    cap &&
+    liq >= 0.8 * cap
+  )
+    return 'C'
   return null
 }
 
 // FDV / market cap of partner tokens of young pools (one tokens/multi call, best effort).
 async function partnerCaps(pools, address, key) {
   const now = Date.now()
-  const ids = [...new Set(pools
-    .filter((p) => { const c = Date.parse(p.attributes?.pool_created_at ?? ''); return Number.isFinite(c) && now - c < 30 * DAY_MS })
-    .map((p) => poolPartner(p, address))
-    .filter((m) => m && !QUOTE_MINTS.has(m)))].slice(0, 30)
+  const ids = [
+    ...new Set(
+      pools
+        .filter((p) => {
+          const c = Date.parse(p.attributes?.pool_created_at ?? '')
+          return Number.isFinite(c) && now - c < 30 * DAY_MS
+        })
+        .map((p) => poolPartner(p, address))
+        .filter((m) => m && !QUOTE_MINTS.has(m)),
+    ),
+  ].slice(0, 30)
   if (!ids.length) return {}
   const res = await cg(`/networks/${NET}/tokens/multi/${ids.join(',')}`, key, 1000)
   const caps = {}
@@ -791,7 +986,12 @@ export async function buildReport(address, key, hooks = {}) {
     .then((holders) =>
       (Array.isArray(holders?.data?.attributes?.holders) ? holders.data.attributes.holders : [])
         .slice(0, 10)
-        .map((h, i) => ({ rank: num(h.rank) ?? i + 1, address: String(h.address ?? ''), label: holderLabel(String(h.address ?? ''), h.label ?? rpcHolderLabel(String(h.address ?? ''))), pct: num(h.percentage) }))
+        .map((h, i) => ({
+          rank: num(h.rank) ?? i + 1,
+          address: String(h.address ?? ''),
+          label: holderLabel(String(h.address ?? ''), h.label ?? rpcHolderLabel(String(h.address ?? ''))),
+          pct: num(h.percentage),
+        }))
         .filter((h) => h.address && h.pct !== null),
     )
   if (hooks.onTopHolders) holdersP.then(hooks.onTopHolders)
@@ -807,7 +1007,8 @@ export async function buildReport(address, key, hooks = {}) {
   const tokenP = cg(`/networks/${NET}/tokens/${address}`, key)
   if (hooks.onToken) {
     tokenP.then(
-      (t) => hooks.onToken({ priceUsd: num(t?.data?.attributes?.price_usd), decimals: num(t?.data?.attributes?.decimals) }),
+      (t) =>
+        hooks.onToken({ priceUsd: num(t?.data?.attributes?.price_usd), decimals: num(t?.data?.attributes?.decimals) }),
       () => hooks.onToken(null),
     )
   }
@@ -822,18 +1023,23 @@ export async function buildReport(address, key, hooks = {}) {
 
   const ia = info?.data?.attributes ?? {}
   const ta = token?.data?.attributes ?? {}
-  const createdTimes = goodPools.map((p) => Date.parse(p.attributes?.pool_created_at ?? '')).filter((x) => Number.isFinite(x))
+  const createdTimes = goodPools
+    .map((p) => Date.parse(p.attributes?.pool_created_at ?? ''))
+    .filter((x) => Number.isFinite(x))
   const oldestPoolCreatedAt = createdTimes.length ? new Date(Math.min(...createdTimes)).toISOString() : null
   // Top 5 by volume, but the deepest pool is always in (a quiet main pool can rank low by volume).
   const top5 = goodPools.slice(0, 5)
-  const deepest = goodPools.reduce((b, p) => ((num(p.attributes?.reserve_in_usd) ?? 0) > (num(b?.attributes?.reserve_in_usd) ?? 0) ? p : b), null)
+  const deepest = goodPools.reduce(
+    (b, p) => ((num(p.attributes?.reserve_in_usd) ?? 0) > (num(b?.attributes?.reserve_in_usd) ?? 0) ? p : b),
+    null,
+  )
   if (deepest && !top5.includes(deepest)) top5.splice(Math.min(top5.length, 4), 1, deepest)
   const poolList = top5.map((p) => {
     const a = p.attributes ?? {}
     const tx = a.transactions?.h24 ?? {}
     return {
       address: a.address,
-      name: a.name,
+      name: cleanText(a.name),
       dex: p.relationships?.dex?.data?.id ?? null,
       liquidityUsd: num(a.reserve_in_usd),
       createdAt: a.pool_created_at ?? null,
@@ -852,24 +1058,37 @@ export async function buildReport(address, key, hooks = {}) {
   const [t, topHolders, ...details] = await Promise.all([
     top ? cg(`/networks/${NET}/pools/${top.address}/trades`, key, OPTIONAL_TIMEOUT_MS).catch(() => null) : null,
     holdersP,
-    ...byDepth.slice(0, 3).map((p) => cg(`/networks/${NET}/pools/${p.address}`, key, OPTIONAL_TIMEOUT_MS).catch(() => null)),
+    ...byDepth
+      .slice(0, 3)
+      .map((p) => cg(`/networks/${NET}/pools/${p.address}`, key, OPTIONAL_TIMEOUT_MS).catch(() => null)),
   ])
   // The lock figure must describe the pool that holds the liquidity: the deepest reporting pool, and only if it holds
   // at least 30% of the listed liquidity (a dust pool's "0% locked" said nothing about MYRO's main pool).
   const listedLiq = poolList.reduce((sum, p) => sum + (p.liquidityUsd ?? 0), 0)
   const lockIdx = details.findIndex(
-    (d, i) => num(d?.data?.attributes?.locked_liquidity_percentage) !== null && (byDepth[i].liquidityUsd ?? 0) >= 0.3 * listedLiq,
+    (d, i) =>
+      num(d?.data?.attributes?.locked_liquidity_percentage) !== null &&
+      (byDepth[i].liquidityUsd ?? 0) >= 0.3 * listedLiq,
   )
   const lockedLiquidityPct = lockIdx >= 0 ? num(details[lockIdx].data.attributes.locked_liquidity_percentage) : null
   const lockedLiquidityPool = lockIdx >= 0 ? byDepth[lockIdx].address : null
   {
     const list = t?.data ?? []
     if (list.length) {
-      let buys = 0, sells = 0, buyUsd = 0, sellUsd = 0
+      let buys = 0,
+        sells = 0,
+        buyUsd = 0,
+        sellUsd = 0
       for (const x of list) {
         const a = x.attributes ?? {}
         const usd = num(a.volume_in_usd) ?? 0
-        if (a.kind === 'buy') { buys++; buyUsd += usd } else { sells++; sellUsd += usd }
+        if (a.kind === 'buy') {
+          buys++
+          buyUsd += usd
+        } else {
+          sells++
+          sellUsd += usd
+        }
       }
       trades = { pool: top.name, count: list.length, buys, sells, buyUsd, sellUsd }
     }
@@ -877,12 +1096,15 @@ export async function buildReport(address, key, hooks = {}) {
 
   const dist = ia.holders?.distribution_percentage ?? {}
   return {
-    source: key ? 'coingecko-pro' : 'coingecko-public',
+    ...(() => {
+      const degraded = !!key && stats.lastFallbackAt !== undefined && Date.now() - stats.lastFallbackAt < 5000
+      return { source: key && !degraded ? 'coingecko-pro' : 'coingecko-public', degraded }
+    })(),
     fetchedAt: new Date().toISOString(),
     token: {
       address,
-      name: ia.name ?? ta.name ?? null,
-      symbol: ia.symbol ?? ta.symbol ?? null,
+      name: cleanText(ia.name ?? ta.name),
+      symbol: cleanText(ia.symbol ?? ta.symbol, 16),
       image: ia.image?.small ?? ia.image_url ?? ta.image_url ?? null,
       coingeckoId: ia.coingecko_coin_id ?? ta.coingecko_coin_id ?? null,
       priceUsd: num(ta.price_usd),
@@ -923,9 +1145,9 @@ function json(body, status = 200, extra = {}) {
 
 // Errors are always JSON: { error, message, code }. `error` stays a human sentence (the app shows body.error),
 // `code` is a short machine code, `message` repeats the sentence.
-function fail(status, code, message, extra = {}) {
+function fail(status, code, message, extra = {}, headers = {}) {
   const cc = status >= 500 || status === 429 ? 'no-store' : `public, max-age=${CACHE_SECONDS}`
-  return json({ error: message, message, code, ...extra }, status, { 'cache-control': cc })
+  return json({ error: message, message, code, ...extra }, status, { 'cache-control': cc, ...headers })
 }
 
 const TOKEN_CACHE_HEADER = `public, max-age=${CACHE_SECONDS}, s-maxage=${CACHE_SECONDS}, stale-while-revalidate=300`
@@ -935,9 +1157,20 @@ const inflight = new Map() // cache key -> Promise (dedupe concurrent cold reque
 async function cachedReport(address, key, full = false, env = {}) {
   const ck = (full ? 'full:' : 'cg:') + address
   const hit = cache.get(ck)
-  if (hit && Date.now() - hit.at < (partialReports.has(hit.body) ? PARTIAL_CACHE_SECONDS : CACHE_SECONDS) * 1000) return hit.body
+  if (
+    hit &&
+    Date.now() - hit.at <
+      (partialReports.has(hit.body) || hit.body.degraded ? PARTIAL_CACHE_SECONDS : CACHE_SECONDS) * 1000
+  )
+    return hit.body
   if (inflight.has(ck)) return inflight.get(ck)
   const pr = (full ? buildFullReport(address, key, env) : buildReport(address, key))
+    // Both CoinGecko endpoints down or rate limited: a reduced report from DexScreener (an independent provider).
+    .catch(async (e) => {
+      const alt = await dexReport(address).catch(() => null)
+      if (alt) return alt
+      throw e
+    })
     .then((body) => {
       if (body) {
         cache.set(ck, { at: Date.now(), body })
@@ -965,7 +1198,11 @@ async function fiatRates(key) {
   const cr = await fetch(`${base}/simple/price?ids=solana,bitcoin,ethereum&vs_currencies=usd`, { headers })
   if (cr.ok) {
     const p = await cr.json()
-    for (const [id, sym] of [['solana', 'sol'], ['bitcoin', 'btc'], ['ethereum', 'eth']]) {
+    for (const [id, sym] of [
+      ['solana', 'sol'],
+      ['bitcoin', 'btc'],
+      ['ethereum', 'eth'],
+    ]) {
       if (p[id]?.usd) perUsd[sym] = 1 / p[id].usd
     }
   }
@@ -1034,14 +1271,21 @@ export function quickAssess({
   const add = (id, level, text, order) => flags.push({ id, level, text, order })
   const ia = info?.data?.attributes
   const ageDays = ageHours === null ? null : ageHours / 24
-  const jup = jupVerified && typeof jupVerified === 'object' ? jupVerified : jupVerified === null ? null : { verified: jupVerified, lst: false }
+  const jup =
+    jupVerified && typeof jupVerified === 'object'
+      ? jupVerified
+      : jupVerified === null
+        ? null
+        : { verified: jupVerified, lst: false }
   const old = ageDays !== null && ageDays >= ESTABLISHED_MIN_DAYS
   const liq = liquidityUsd ?? 0
   const established =
     old &&
     ((jup?.verified === true && liq >= ESTABLISHED_MIN_LIQUIDITY_USD) ||
       jup?.lst === true ||
-      (!!ia?.coingecko_coin_id && (marketCapUsd ?? 0) >= ESTABLISHED_MIN_MCAP_USD && liq >= ESTABLISHED_MCAP_MIN_LIQUIDITY_USD))
+      (!!ia?.coingecko_coin_id &&
+        (marketCapUsd ?? 0) >= ESTABLISHED_MIN_MCAP_USD &&
+        liq >= ESTABLISHED_MCAP_MIN_LIQUIDITY_USD))
   const softAuth = established || (old && jup === null && liq >= ESTABLISHED_MIN_LIQUIDITY_USD)
   const authLevel = (v) => (v === 'yes' ? (softAuth ? 'warn' : 'danger') : v === 'no' ? 'ok' : 'unknown')
   const mintA = chainAuth?.mintAuthority ?? (ia ? yesNo(ia.mint_authority) : null)
@@ -1063,27 +1307,59 @@ export function quickAssess({
     const list = Array.isArray(topHolders) ? topHolders.filter((h) => typeof h.pct === 'number') : []
     const top10 =
       list.length && list.every((h) => h.address)
-        ? Math.round(list.slice(0, 10).filter(radarPerson).reduce((s, h) => s + h.pct, 0) * 100) / 100
+        ? Math.round(
+            list
+              .slice(0, 10)
+              .filter(radarPerson)
+              .reduce((s, h) => s + h.pct, 0) * 100,
+          ) / 100
         : cgTop10
     if (cgTop10 === null || top10 === null) add('holders', 'unknown', null, 9)
-    else add('holders', established ? 'ok' : top10 > 70 ? 'danger' : top10 > 45 ? 'warn' : 'ok', `Top 10 hold ${Math.round(top10)}%`, 3)
+    else
+      add(
+        'holders',
+        established ? 'ok' : top10 > 70 ? 'danger' : top10 > 45 ? 'warn' : 'ok',
+        `Top 10 hold ${Math.round(top10)}%`,
+        3,
+      )
     const dev = num(ia.developer_holding_percentage)
-    if (dev !== null && dev > 0) add('dev', dev > 20 ? 'danger' : dev > 5 ? 'warn' : 'ok', `Dev holds ${Math.round(dev)}%`, 3)
+    if (dev !== null && dev > 0)
+      add('dev', dev > 20 ? 'danger' : dev > 5 ? 'warn' : 'ok', `Dev holds ${Math.round(dev)}%`, 3)
     const gt = num(ia.gt_score)
     if (gt !== null) add('gtscore', gt < 25 ? 'warn' : 'ok', `Trust score ${Math.round(gt)}/100`, 5)
   }
   if (liquidityUsd === null) add('liquidity', 'danger', 'No liquidity data', 2)
-  else add('liquidity', liquidityUsd < 10_000 ? 'danger' : liquidityUsd < 100_000 ? 'warn' : 'ok', `Liquidity ${shortUsd(liquidityUsd)}`, 2)
+  else
+    add(
+      'liquidity',
+      liquidityUsd < 10_000 ? 'danger' : liquidityUsd < 100_000 ? 'warn' : 'ok',
+      `Liquidity ${shortUsd(liquidityUsd)}`,
+      2,
+    )
   if (ageHours !== null) {
-    const age = ageHours < 1 ? 'Pool <1h old' : ageHours < 24 ? `Pool ${Math.round(ageHours)}h old` : `Pool ${Math.round(ageHours / 24)}d old`
-    add('age', ageHours < 24 ? 'danger' : ageHours < 24 * 7 ? 'warn' : 'ok', age, 2)
+    const age =
+      ageHours < 1
+        ? 'Pool <1h old'
+        : ageHours < 24
+          ? `Pool ${Math.round(ageHours)}h old`
+          : `Pool ${Math.round(ageHours / 24)}d old`
+    // Age alone is a warning, not a red flag: a fair launch and a rug look the same in their first hours, so the
+    // other signals (authorities, holders, linked wallets, liquidity) decide (court 13.12: every fresh pool was High risk).
+    add('age', ageHours < 24 * 7 ? 'warn' : 'ok', age, 2)
   }
   // Single whale: the biggest holder that is a person (not a pool, exchange or burn address).
   const whale = (Array.isArray(topHolders) ? topHolders : [])
     .filter((h) => typeof h.pct === 'number' && radarPerson(h))
     .sort((a, b) => b.pct - a.pct)[0]
-  if (whale && whale.pct > 15) add('whale', established ? 'ok' : whale.pct > 30 ? 'danger' : 'warn', `One wallet holds ${Math.round(whale.pct)}%`, 3)
-  if (priceChange24 !== null && priceChange24 < -30) add('dump', 'warn', `Price ${Math.round(priceChange24)}% in 24h`, 4)
+  if (whale && whale.pct > 15)
+    add(
+      'whale',
+      established ? 'ok' : whale.pct > 30 ? 'danger' : 'warn',
+      `One wallet holds ${Math.round(whale.pct)}%`,
+      3,
+    )
+  if (priceChange24 !== null && priceChange24 < -30)
+    add('dump', 'warn', `Price ${Math.round(priceChange24)}% in 24h`, 4)
   // Copy of a top coin's ticker (order 17): same rule as risk.ts (Jupiter-verified -> warn, otherwise critical).
   if (impostor?.symbol) {
     if (jup?.verified === true) add('impostor', 'warn', `Same ticker as ${impostor.name}`, 0)
@@ -1092,7 +1368,10 @@ export function quickAssess({
 
   const rawScore = Math.round(Math.max(0, Math.min(100, 100 - flags.reduce((s, f) => s + PENALTY[f.level], 0))))
   const critical = flags.some(
-    (f) => f.level === 'danger' && ['mint', 'freeze', 'honeypot', 'impostor'].includes(f.id) && !(f.id === 'impostor' && impostor?.source === 'jupiter'),
+    (f) =>
+      f.level === 'danger' &&
+      ['mint', 'freeze', 'honeypot', 'impostor'].includes(f.id) &&
+      !(f.id === 'impostor' && impostor?.source === 'jupiter'),
   )
   const score = critical ? Math.min(rawScore, SCORE_CAP) : rawScore
   const hasDanger = flags.some((f) => f.level === 'danger')
@@ -1122,10 +1401,16 @@ async function mapLimit(items, limit, fn) {
 
 // Top 10 holders barely change minute to minute: cache per mint (same 10-minute cache as the on-chain extras).
 async function radarTopHolders(mint, key) {
-  const res = await cachedExtra('holders:', mint, () => cg(`/networks/${NET}/tokens/${mint}/top_holders`, key, OPTIONAL_TIMEOUT_MS))
+  const res = await cachedExtra('holders:', mint, () =>
+    cg(`/networks/${NET}/tokens/${mint}/top_holders`, key, OPTIONAL_TIMEOUT_MS),
+  )
   return (Array.isArray(res?.data?.attributes?.holders) ? res.data.attributes.holders : [])
     .slice(0, 10)
-    .map((h) => ({ address: String(h.address ?? ''), label: holderLabel(String(h.address ?? ''), h.label ?? rpcHolderLabel(String(h.address ?? ''))), pct: num(h.percentage) }))
+    .map((h) => ({
+      address: String(h.address ?? ''),
+      label: holderLabel(String(h.address ?? ''), h.label ?? rpcHolderLabel(String(h.address ?? ''))),
+      pct: num(h.percentage),
+    }))
     .filter((h) => h.pct !== null)
 }
 
@@ -1145,7 +1430,10 @@ export async function chainAuthorities(mints, env = {}) {
   ;(res?.value ?? []).forEach((acc, i) => {
     const info = acc?.data?.parsed?.info
     if (!info || (acc.owner !== TOKEN_PROGRAM && acc.owner !== TOKEN_2022_PROGRAM)) return
-    const value = { mintAuthority: authorityState(info.mintAuthority ?? null), freezeAuthority: authorityState(info.freezeAuthority ?? null) }
+    const value = {
+      mintAuthority: authorityState(info.mintAuthority ?? null),
+      freezeAuthority: authorityState(info.freezeAuthority ?? null),
+    }
     if (!value.mintAuthority || !value.freezeAuthority) return
     out[need[i]] = value
     cacheSet(authCache, need[i], { at: Date.now(), value }, 3000)
@@ -1176,7 +1464,10 @@ export async function buildRadar(kind, key, env = {}) {
   const pools = [...byMint.entries()].map(([mint, e]) => ({ mint, ...e }))
   const now = Date.now()
   topCoins(key).catch(() => {})
-  const authP = chainAuthorities(pools.map((x) => x.mint), env).catch(() => ({}))
+  const authP = chainAuthorities(
+    pools.map((x) => x.mint),
+    env,
+  ).catch(() => ({}))
   const items = await mapLimit(pools, 5, async ({ mint, p, liq }) => {
     const a = p.attributes ?? {}
     const tx = a.transactions?.h24 ?? {}
@@ -1191,11 +1482,17 @@ export async function buildRadar(kind, key, env = {}) {
     const ia = info?.data?.attributes ?? {}
     // No holder distribution yet (typical for brand-new tokens) = no top holders either: skip that call.
     const topHolders =
-      num(ia.holders?.distribution_percentage?.top_10) !== null ? await radarTopHolders(mint, key).catch(() => null) : null
+      num(ia.holders?.distribution_percentage?.top_10) !== null
+        ? await radarTopHolders(mint, key).catch(() => null)
+        : null
     const liquidityUsd = liq
     const priceChange24 = num(a.price_change_percentage?.h24)
     const impostor = await impostorOf(
-      { mint, symbol: ia.symbol ?? (a.name ? a.name.split(' / ')[0] : null), coingeckoId: ia.coingecko_coin_id ?? null },
+      {
+        mint,
+        symbol: ia.symbol ?? (a.name ? a.name.split(' / ')[0] : null),
+        coingeckoId: ia.coingecko_coin_id ?? null,
+      },
       key,
       800,
       jupRefs(),
@@ -1203,11 +1500,11 @@ export async function buildRadar(kind, key, env = {}) {
     const poolName = a.name ?? null
     return {
       address: mint,
-      symbol: ia.symbol ?? (poolName ? poolName.split(' / ')[0] : null),
-      name: ia.name ?? null,
+      symbol: cleanText(ia.symbol ?? (poolName ? poolName.split(' / ')[0] : null), 16),
+      name: cleanText(ia.name),
       image: ia.image?.small ?? ia.image_url ?? null,
       poolAddress: a.address ?? null,
-      poolName,
+      poolName: cleanText(poolName),
       dex: p.relationships?.dex?.data?.id ?? null,
       priceUsd: num(a.base_token_price_usd),
       liquidityUsd,
@@ -1224,7 +1521,11 @@ export async function buildRadar(kind, key, env = {}) {
         topHolders,
         jupVerified: jup,
         chainAuth: auth[mint] ?? null,
-        marketCapUsd: Math.max(num(a.market_cap_usd) ?? 0, (ia.coingecko_coin_id && topCoinsNow()?.byId.get(ia.coingecko_coin_id)?.marketCap) || 0) || null,
+        marketCapUsd:
+          Math.max(
+            num(a.market_cap_usd) ?? 0,
+            (ia.coingecko_coin_id && topCoinsNow()?.byId.get(ia.coingecko_coin_id)?.marketCap) || 0,
+          ) || null,
         impostor,
       }),
       impostorOf: impostor,
@@ -1247,23 +1548,136 @@ async function cachedRadar(kind, key, env = {}) {
   return pr
 }
 
+// ---------- Abuse protection: per-IP token bucket (per function instance) ----------
+// Each request costs tokens: a report 1, radar 2, a portfolio 1 per address. A burst of 30, refilled at 1 per second,
+// is far above what one person tapping in the app needs and stops a script from burning the shared API quotas.
+const BUCKET_SIZE = 30
+const REFILL_PER_S = 1
+const buckets = new Map() // ip -> { tokens, at }
+export function takeTokens(ip, cost, now = Date.now()) {
+  const b = buckets.get(ip) ?? { tokens: BUCKET_SIZE, at: now }
+  b.tokens = Math.min(BUCKET_SIZE, b.tokens + ((now - b.at) / 1000) * REFILL_PER_S)
+  b.at = now
+  const ok = b.tokens >= cost
+  if (ok) b.tokens -= cost
+  buckets.delete(ip)
+  buckets.set(ip, b)
+  if (buckets.size > 10_000) buckets.delete(buckets.keys().next().value)
+  return ok ? 0 : Math.ceil((cost - b.tokens) / REFILL_PER_S)
+}
+function clientIp(request) {
+  const h = request.headers
+  return (
+    h.get('x-real-ip') ||
+    (h.get('x-forwarded-for') || '').split(',')[0] ||
+    h.get('cf-connecting-ip') ||
+    'local'
+  ).trim()
+}
+
+// One JSON line per request: path, status, time, source. No addresses of users, no keys.
+function logLine(entry) {
+  try {
+    console.log(JSON.stringify({ t: new Date().toISOString(), ...entry }))
+  } catch {}
+}
+
+// Deep health: asks every provider with a short timeout, so an outage is seen before users report it.
+async function probe(name, fn) {
+  const t0 = Date.now()
+  try {
+    const ok = await fn()
+    return { name, ok: !!ok, ms: Date.now() - t0 }
+  } catch (e) {
+    return { name, ok: false, ms: Date.now() - t0, error: e?.name === 'TimeoutError' ? 'timeout' : 'error' }
+  }
+}
+async function deepHealth(key, env) {
+  const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+  const checks = await Promise.all([
+    probe(
+      'coingecko',
+      async () => (await cgOnce(key ? PRO : PUBLIC, `/networks/${NET}/tokens/${USDC_MINT}`, key, 3000))?.data,
+    ),
+    probe(
+      'geckoterminal-public',
+      async () => (await cgOnce(PUBLIC, `/networks/${NET}/tokens/${USDC_MINT}`, '', 3000))?.data,
+    ),
+    probe(
+      'dexscreener',
+      async () => (await fetch(`${DEX}/token-pairs/v1/solana/${USDC_MINT}`, { signal: AbortSignal.timeout(3000) })).ok,
+    ),
+    probe('solana-rpc', async () => (await rpc(env, 'getSlot', [], 3000)) > 0),
+    probe(
+      'jupiter',
+      async () =>
+        (
+          await fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${USDC_MINT}`, {
+            signal: AbortSignal.timeout(3000),
+          })
+        ).ok,
+    ),
+  ])
+  const core = checks.filter(
+    (c) => c.name === 'coingecko' || c.name === 'geckoterminal-public' || c.name === 'dexscreener',
+  )
+  return { ok: core.some((c) => c.ok), degraded: checks.some((c) => !c.ok), checks, stats }
+}
+
+const COST = { radar: 2, fx: 1, token: 1 }
+
 export async function handle(request, env = {}) {
+  const t0 = Date.now()
   const url = new URL(request.url)
-  if (url.pathname.endsWith('/health')) return json({ ok: true })
-  jupBulk().catch(() => {}) // Jupiter verified/lst lists: load once per instance (no-op when fresh)
+  const route = url.pathname.split('/').filter(Boolean).pop() || 'token'
   const key = env.COINGECKO_API_KEY || (typeof process !== 'undefined' ? process.env.COINGECKO_API_KEY : '') || ''
+  const res = await route_(request, url, route, key, env)
+  logLine({
+    route,
+    status: res.status,
+    ms: Date.now() - t0,
+    cgFallback: stats.cgFallback,
+    dexFallback: stats.dexFallback,
+  })
+  return res
+}
+
+async function route_(request, url, route, key, env) {
+  if (route === 'health') {
+    if (url.searchParams.get('deep') !== '1') return json({ ok: true }, 200, { 'cache-control': 'no-store' })
+    if (takeTokens(clientIp(request), 5))
+      return fail(429, 'rate_limited', 'Too many requests right now. Please try again in a minute.')
+    const h = await deepHealth(key, env)
+    return json(h, h.ok ? 200 : 503, { 'cache-control': 'no-store' })
+  }
+  const nAddr =
+    route === 'portfolio'
+      ? Math.min(20, (url.searchParams.get('addresses') || '').split(',').filter(Boolean).length)
+      : 0
+  const wait = takeTokens(clientIp(request), route === 'portfolio' ? Math.max(1, nAddr) : (COST[route] ?? 1))
+  if (wait) {
+    stats.rateLimited++
+    return fail(
+      429,
+      'rate_limited',
+      'Too many requests from this device. Please wait a moment.',
+      {},
+      { 'retry-after': String(wait) },
+    )
+  }
+  jupBulk().catch(() => {}) // Jupiter verified/lst lists: load once per instance (no-op when fresh)
 
   try {
-    if (url.pathname.endsWith('/fx')) return json(await fiatRates(key))
+    if (route === 'fx') return json(await fiatRates(key))
 
     // Radar: trending or brand-new Solana pools, each with a quick risk score.
-    if (url.pathname.endsWith('/radar')) {
+    if (route === 'radar') {
       const kind = url.searchParams.get('kind') === 'new' ? 'new' : 'trending'
       return json(await cachedRadar(kind, key, env), 200, { 'cache-control': `public, max-age=${RADAR_SECONDS}` })
     }
 
     // Wallet check: many tokens at once (the app sends the mints it found in the connected wallet).
-    if (url.pathname.endsWith('/portfolio')) {
+    if (route === 'portfolio') {
       const list = [...new Set((url.searchParams.get('addresses') || '').split(',').map((s) => s.trim()))]
         .filter((a) => BASE58.test(a))
         .slice(0, 20)
@@ -1287,13 +1701,23 @@ export async function handle(request, env = {}) {
     const address = (url.searchParams.get('address') || '').trim()
     if (!BASE58.test(address)) return fail(400, 'bad_address', 'Not a valid Solana token address.')
     const body = await cachedReport(address, key, true, env)
-    if (!body) return fail(404, 'not_found', 'CoinGecko has no onchain data for this address on Solana (not a token or a known pool).')
+    if (!body)
+      return fail(
+        404,
+        'not_found',
+        'CoinGecko has no onchain data for this address on Solana (not a token or a known pool).',
+      )
     // Partial linked-holders data: no CDN stale-while-revalidate, so the next request reaches us and gets it complete.
-    const cc = partialReports.has(body) ? `public, max-age=${PARTIAL_CACHE_SECONDS}, s-maxage=${PARTIAL_CACHE_SECONDS}` : TOKEN_CACHE_HEADER
+    const short = partialReports.has(body) || body.degraded
+    const cc = short
+      ? `public, max-age=${PARTIAL_CACHE_SECONDS}, s-maxage=${PARTIAL_CACHE_SECONDS}`
+      : TOKEN_CACHE_HEADER
     return json(body, 200, { 'cache-control': cc })
   } catch (e) {
+    // Internal error text stays in the log only; the client gets a stable code and a human sentence.
+    logLine({ route, error: String(e?.message || e).slice(0, 200) })
     if (e.rateLimited) return fail(429, 'rate_limited', 'Too many requests right now. Please try again in a minute.')
-    return fail(502, 'provider_error', 'Data provider error, try again in a moment.', { detail: String(e.message || e) })
+    return fail(502, 'provider_error', 'Data provider error, try again in a moment.')
   }
 }
 
