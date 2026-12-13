@@ -112,9 +112,13 @@ export function ScoutFeatureWalletCheck() {
                       {h.verdict ? `${h.verdict.label} · ${h.verdict.score}/100` : (h.error ?? 'No data')}
                     </Text>
                   </View>
-                  <Text className="font-semibold text-neutral-800 dark:text-neutral-200">
-                    {money.format(h.valueUsd)}
-                  </Text>
+                  {h.valueUsd === null || h.valueUsd === undefined ? (
+                    <Text className="text-xs text-neutral-400">no price</Text>
+                  ) : (
+                    <Text className="font-semibold text-neutral-800 dark:text-neutral-200">
+                      {money.format(h.valueUsd)}
+                    </Text>
+                  )}
                   {h.report ? <Ionicons color="#9CA3AF" name="chevron-forward" size={16} /> : null}
                 </Pressable>
               ))}

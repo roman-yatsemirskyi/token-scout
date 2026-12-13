@@ -16,6 +16,7 @@ Token Scout checks a Solana token before you buy it and explains the risk in pla
 Paste or scan a token address, share a link from DEX Screener, pump.fun, Jupiter, Solscan, Birdeye, GeckoTerminal or X, and get a 0–100 score with a clear label: Looks OK, Be careful or High risk. Every point taken off the score is shown with the reason.
 
 What it checks:
+
 - Mint and freeze authority: can the creator print more tokens or freeze yours?
 - Token-2022 traps: permanent delegate, transfer hooks, pausable or non-transferable tokens, transfer fees, frozen-by-default accounts.
 - Liquidity depth and how much of it is locked or burned.
@@ -23,8 +24,11 @@ What it checks:
 - Token age, recent sell pressure, sharp price drops, honeypot flag, mutable metadata, Jupiter verification and CoinGecko trust score.
 
 More:
+
 - Radar: live trending and new Solana pools with a quick risk score; tap any token for the full check.
+- Insider Exit Alarm: star a token and get a push when its top wallets, a linked wallet cluster or the developer start selling, or liquidity is pulled.
 - Watchlist with background alerts when a starred token gets riskier.
+- Guard a whole wallet with one tap.
 - Check my wallet: scores the tokens you already hold.
 - Sign your verdict with your wallet (free) or record it onchain as a memo — a timestamped note of what you knew before you traded.
 

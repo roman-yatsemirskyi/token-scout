@@ -12,7 +12,7 @@ import { fetchReport, friendlyError, NO_INTERNET } from './api'
 import { useMoney } from './currency'
 import { assess, type Level } from './risk'
 import { timeAgo } from './scout-feature-radar'
-import { LEVEL_COLOR, ScoutUiAttribution, ScoutUiTokenAvatar, secondName } from './scout-ui'
+import { LEVEL_COLOR, ScoutUiAttribution, ScoutUiFakeTag, ScoutUiTokenAvatar, secondName } from './scout-ui'
 import { useNow } from './use-now'
 import { toggleWatch, watchlist, type WatchItem } from './watchlist-store'
 
@@ -123,12 +123,15 @@ function WatchRow({ item, now, onOpen }: { item: WatchItem; now: number; onOpen:
       <Card className="flex-row items-center gap-3 p-3">
         <ScoutUiTokenAvatar image={item.image} seed={item.address} size={36} symbol={item.symbol} />
         <View className="flex-1">
-          <Text className="font-semibold text-neutral-900 dark:text-white" numberOfLines={1}>
-            {item.symbol ?? 'Unknown'}
-            {secondName(item.symbol, item.name) ? (
-              <Text className="text-sm font-normal text-neutral-500"> {item.name}</Text>
-            ) : null}
-          </Text>
+          <View className="flex-row items-center gap-1.5">
+            <Text className="shrink font-semibold text-neutral-900 dark:text-white" numberOfLines={1}>
+              {item.symbol ?? 'Unknown'}
+              {secondName(item.symbol, item.name) ? (
+                <Text className="text-sm font-normal text-neutral-500"> {item.name}</Text>
+              ) : null}
+            </Text>
+            {item.fake ? <ScoutUiFakeTag /> : null}
+          </View>
           <Text className="text-xs text-neutral-500" numberOfLines={1}>
             {item.lastLabel ?? 'Not checked yet'} · {item.checkedAt ? timeAgo(item.checkedAt, now) : 'never checked'}
           </Text>

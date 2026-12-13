@@ -11,7 +11,7 @@ import { useTheme } from '@/features/shell/data-access/use-theme'
 
 import { friendlyError, isNetworkError, scoutGet, serverError } from './api'
 import { useMoney } from './currency'
-import { LEVEL_COLOR, ScoutUiAttribution, ScoutUiTokenAvatar } from './scout-ui'
+import { LEVEL_COLOR, ScoutUiAttribution, ScoutUiFakeTag, ScoutUiTokenAvatar } from './scout-ui'
 import { navigateOnce } from './scout-store'
 import { useNow } from './use-now'
 import { toggleWatch, watchlist } from './watchlist-store'
@@ -235,6 +235,7 @@ function RadarRow({
   const ch = item.priceChange24
   const chColor = ch === null || ch === undefined ? '#737373' : ch >= 0 ? LEVEL_COLOR.ok : LEVEL_COLOR.danger
   const reasons = (item.reasons ?? []).slice(0, 2)
+  const fake = (item.reasons ?? []).some((r) => r.startsWith('Not the real'))
 
   return (
     <Pressable accessibilityRole="button" onPress={onOpen}>
@@ -242,10 +243,13 @@ function RadarRow({
         <View className="flex-row items-center gap-3">
           <ScoutUiTokenAvatar image={item.image} seed={item.address} size={40} symbol={item.symbol} />
           <View className="flex-1">
-            <Text className="text-base font-semibold text-neutral-900 dark:text-white" numberOfLines={1}>
-              {item.symbol ?? 'Unknown'}
-              {item.name ? <Text className="text-sm font-normal text-neutral-500"> {item.name}</Text> : null}
-            </Text>
+            <View className="flex-row items-center gap-1.5">
+              <Text className="shrink text-base font-semibold text-neutral-900 dark:text-white" numberOfLines={1}>
+                {item.symbol ?? 'Unknown'}
+                {item.name ? <Text className="text-sm font-normal text-neutral-500"> {item.name}</Text> : null}
+              </Text>
+              {fake ? <ScoutUiFakeTag /> : null}
+            </View>
             <Text className="text-xs text-neutral-500" numberOfLines={1}>
               Liq {formatMoney(item.liquidityUsd)}
               {age ? ` · ${age}` : ''}

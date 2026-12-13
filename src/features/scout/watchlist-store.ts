@@ -16,6 +16,7 @@ export type WatchItem = {
   checkedAt: number | null
   addedAt: number
   quick?: boolean // lastScore is a Radar quick score, not a full report score
+  fake?: boolean // copies the ticker of a well-known coin (shown as FAKE in the row)
   insiders?: InsiderSnapshot // who held it at the last full check (Insider Exit Alarm)
   exits?: { at: number; events: ExitEvent[] }[] // insider moves found by later checks, newest first (max 5)
 }
@@ -45,6 +46,7 @@ export function toggleWatch(
     label?: string
     quick?: boolean
     insiders?: InsiderSnapshot
+    fake?: boolean
   },
 ) {
   const list = watchlist.get()
@@ -66,6 +68,7 @@ export function toggleWatch(
         addedAt: Date.now(),
         quick: item.quick ?? false,
         insiders: item.insiders,
+        fake: item.fake ?? false,
       },
       ...list,
     ].slice(0, 50),
@@ -74,7 +77,7 @@ export function toggleWatch(
 }
 
 // Record a fresh check result; keeps the previous score so the UI can show the change.
-export function updateWatch(address: string, score: number, label: string) {
+export function updateWatch(address: string, score: number, label: string, fake?: boolean) {
   const list = watchlist.get()
   const i = list.findIndex((w) => w.address === address)
   if (i < 0) return
@@ -88,6 +91,7 @@ export function updateWatch(address: string, score: number, label: string) {
     lastLabel: label,
     checkedAt: Date.now(),
     quick: false,
+    fake: fake ?? w.fake,
   }
   watchlist.set([...list.slice(0, i), next, ...list.slice(i + 1)])
 }

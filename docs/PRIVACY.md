@@ -6,13 +6,13 @@ Token Scout is a read-only risk scanner for Solana tokens. It has no user accoun
 
 ## What leaves your phone
 
-| When | What is sent | Where |
-|---|---|---|
-| You check a token (typed, pasted, scanned, shared into the app, or opened from Radar / Watchlist) | The token (or pool) address | Our proxy `token-scout-proxy.vercel.app` |
-| You open Radar | Only the list type (`trending` or `new`) | Our proxy |
-| Currency switch | A request for exchange rates (no personal data) | Our proxy |
-| Watchlist alerts are on | The addresses of your starred tokens, re-checked about every 15 minutes in the background (when Android allows) | Our proxy |
-| "Check my wallet" | Your **wallet address** goes only to the public Solana RPC (`api.mainnet-beta.solana.com`) to list your token balances. The proxy then receives only the **token mint addresses** you hold (up to 20), not your wallet address or balances | Solana RPC, then our proxy |
+| When                                                                                              | What is sent                                                                                                                                                                                                                               | Where                                    |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| You check a token (typed, pasted, scanned, shared into the app, or opened from Radar / Watchlist) | The token (or pool) address                                                                                                                                                                                                                | Our proxy `token-scout-proxy.vercel.app` |
+| You open Radar                                                                                    | Only the list type (`trending` or `new`)                                                                                                                                                                                                   | Our proxy                                |
+| Currency switch                                                                                   | A request for exchange rates (no personal data)                                                                                                                                                                                            | Our proxy                                |
+| Watchlist alerts are on                                                                           | The addresses of your starred tokens, re-checked about every 15 minutes in the background (when Android allows)                                                                                                                            | Our proxy                                |
+| "Check my wallet"                                                                                 | Your **wallet address** goes only to the public Solana RPC (`api.mainnet-beta.solana.com`) to list your token balances. The proxy then receives only the **token mint addresses** you hold (up to 20), not your wallet address or balances | Solana RPC, then our proxy               |
 
 The proxy forwards the token address to CoinGecko / GeckoTerminal, a Solana RPC provider and Jupiter's token list to build the report. It keeps a short in-memory cache of reports (about 1–10 minutes) and stores nothing else. Like any web host, Vercel may keep standard request logs (such as IP address and requested URL); we do not use them to identify or track you.
 

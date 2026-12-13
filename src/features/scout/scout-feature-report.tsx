@@ -52,7 +52,7 @@ export function ScoutFeatureReport({ address }: { address: string }) {
     if (report && verdict) {
       rememberScan({ address, at: Date.now(), label: verdict.label, score: verdict.score, symbol: report.token.symbol })
       // Fresh result for a starred token: store it so the watchlist shows the change.
-      if (isWatched(address)) updateWatch(address, verdict.score, verdict.label)
+      if (isWatched(address)) updateWatch(address, verdict.score, verdict.label, isFake(verdict))
     }
   }, [address, report, verdict])
 
@@ -126,6 +126,7 @@ export function ScoutFeatureReport({ address }: { address: string }) {
             toggleWatch({
               address: t.address,
               image: t.image,
+              fake: isFake(verdict),
               insiders: report.degraded ? undefined : snapshotOf(report),
               label: verdict.label,
               name: t.name,

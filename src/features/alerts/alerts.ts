@@ -124,7 +124,11 @@ async function notifyExits(item: WatchItem, events: ExitEvent[], at: number) {
 // Compares a fresh verdict with the stored one, alerts on a drop, then stores the new result.
 // With the report it also runs the Insider Exit Alarm: holder snapshot vs the previous one.
 // Used by both the background task and the manual "Re-check all".
-export async function applyCheckResult(address: string, v: Pick<Verdict, 'score' | 'label'>, report?: ScoutReport) {
+export async function applyCheckResult(
+  address: string,
+  v: Pick<Verdict, 'score' | 'label'> & Partial<Pick<Verdict, 'checks'>>,
+  report?: ScoutReport,
+) {
   const item = watchlist.get().find((w) => w.address === address)
   if (!item) return
   const drop = dropOf(item, v)
@@ -144,7 +148,8 @@ export async function applyCheckResult(address: string, v: Pick<Verdict, 'score'
       // a failed notification must not block saving the result
     }
   }
-  updateWatch(address, v.score, v.label)
+  const fake = v.checks ? v.checks.some((c) => c.id === 'impostor' && c.level === 'danger') : undefined
+  updateWatch(address, v.score, v.label, fake)
 }
 
 // Re-checks the whole watchlist (background task). Returns how many tokens were checked.

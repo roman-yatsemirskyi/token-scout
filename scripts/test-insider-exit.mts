@@ -53,6 +53,22 @@ ok(
 )
 ok('cluster wallets are not reported twice', ev.filter((e) => e.kind === 'holder').length === 0, ev)
 
+// 5b. Split dump: a bag split over five wallets under 1% each. No single wallet is big enough to track or to look
+//     like a dump; summed by funder it is one person selling 78% of 4.5% of the supply.
+const splitPrev = snap({
+  holders: ['s1', 's2', 's3', 's4', 's5'].map((a) => H(a, 0.9)).concat([H('big', 10)]),
+  groups: [{ funder: 'F2', wallets: ['s1', 's2', 's3', 's4', 's5'], pct: 4.5 }],
+})
+ev = exitsBetween(
+  splitPrev,
+  snap({ holders: ['s1', 's2', 's3', 's4', 's5'].map((a) => H(a, 0.2)).concat([H('big', 10)]) }),
+)
+ok(
+  'split dump (each wallet < 1%) is caught only as a linked cluster',
+  ev.length === 1 && ev[0].kind === 'cluster' && ev[0].severity === 'danger',
+  ev,
+)
+
 // 6. Wallet fell out of the top 10: counted at most the cutoff share.
 ev = exitsBetween(base, snap({ holders: [H('b', 4), H('c', 2)], cutoffPct: 1, liquidityUsd: 100_000, devPct: 3 }))
 ok(

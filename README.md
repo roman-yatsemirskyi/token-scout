@@ -2,11 +2,11 @@
 
 **The Solana token checker that catches linked-wallet bundles, keeps watching a token after you buy it, and tells you how much of your wallet is at risk — natively on your phone, at the moment you are about to trade.**
 
-<!-- TODO-ВИШЕНКА: one line about the exclusive feature, once it ships (see orders/36-tokenscout-fix.md) -->
+🚨 **New in v1.4 — Insider Exit Alarm with linked-wallet clusters.** Insiders split a bag across many small wallets so no single sale looks like a dump. Token Scout links the top holders by who funded them and sums their selling: when that one person exits — or a top wallet or the developer sells, or liquidity is pulled — your phone gets a push in the background. Scanners check once; Token Scout keeps watching.
 
 Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobile Apps track. Runs on any Android 10+ phone; best on Solana Seeker.
 
-**⬇ APK:** [TokenScout.apk (v1.4.1)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.1/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc)
+**⬇ APK:** [TokenScout.apk (v1.4.2)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.2/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc)
 
 > **Not financial advice.** Token Scout reads public onchain and market data and explains the risk it finds. A good score is not a guarantee, and a bad score is not an accusation. Always do your own research.
 
@@ -16,26 +16,32 @@ Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobil
 2. **Scout** tab → tap the **BONK** chip → a full report in ~2 s. Tap **Try a risky one** to see a real scam token flagged _High risk_.
 3. **Wallet** tab → **Connect & sign in** → approve in your wallet (Seed Vault on Seeker; elsewhere any Mobile Wallet Adapter wallet, e.g., Phantom or Solflare). One prompt connects and signs a free _Sign In With Solana_ message.
 4. **Scout** → **Check my whole wallet** → every holding ranked riskiest-first, with the **money at risk** in dollars. Read-only: nothing is signed or sent.
+5. Tap **Guard these tokens** (or the ☆ on any report): each row now says _🛡 Insider Exit Alarm on_. The phone re-checks in the background; **Re-check all** does it right away.
 
-| Fake $BONK caught                                                                                                  | Money at risk                                                                                        | Radar                                                                                  | Seeker sign-in                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| ![A token that copies the BONK ticker scores 0/100 with four critical red flags](docs/screenshots/1-fake-bonk.png) | ![Wallet check: $16.81 at risk in 6 high-risk tokens out of 8](docs/screenshots/2-money-at-risk.png) | ![Radar: new Solana pools, each already scored for risk](docs/screenshots/3-radar.png) | ![Sign In With Solana verified on the device and by the server, plus the Seeker card](docs/screenshots/4-seeker-sign-in.png) |
+| Fake $BONK caught                                                                                                  | Money at risk                                                                                                                              | Radar                                                                                  | Seeker sign-in                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| ![A token that copies the BONK ticker scores 0/100 with four critical red flags](docs/screenshots/1-fake-bonk.png) | ![Wallet check: $16.78 at risk in 6 high-risk tokens out of 8, a fake Bonk tagged FAKE, all guarded](docs/screenshots/2-money-at-risk.png) | ![Radar: new Solana pools, each already scored for risk](docs/screenshots/3-radar.png) | ![Sign In With Solana verified on the device and by the server, plus the Seeker card](docs/screenshots/4-seeker-sign-in.png) |
 
+| Insider Exit Alarm — caught live                                                                                                                 | Real push notifications                                                                                            | Signed verdict                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| ![Watchlist: VirusBall "Liquidity pulled −100%", pump "The developer is selling", fake tokens tagged](docs/screenshots/5-insider-exit-alarm.png) | ![Two Token Scout push notifications: developer selling, liquidity pulled](docs/screenshots/6-real-alarm-push.png) | ![Verdict signed by the wallet: signer and ed25519 signature shown](docs/screenshots/7-signed-verdict.png) |
+
+**Caught live on 13 Dec 2026, not simulated.** We starred fresh pools from Radar → New pools. VirusBall ([pool](https://www.geckoterminal.com/solana/pools/BdE8Do7z8ZVgj8juew3Xmg5ezsixq5XnCHZvc6mEtCh9), created 20:13 UTC) was already _High risk_ in Radar when we starred it at 20:14 UTC; the first full check recorded $10,182 of liquidity. At 20:44 UTC the phone got _"🚨 VirusBall: Liquidity pulled: −100% — Pool liquidity fell from $10,182 to $0"_; GeckoTerminal shows the pool at $0.0058. Another starred token got _"🚨 pump: The developer is selling"_.
 ---
 
 ## Why not just RugCheck, Birdeye, or Phantom's warnings?
 
 They are good tools, and Token Scout reads the same kind of onchain signals. The difference is **where** and **when** the check happens, and **what happens after you buy**.
 
-|                                        | Web scanners (e.g., RugCheck, Solsniffer)                                             | Token Scout                                                                             |
-| -------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Check a token you saw on X or Telegram | Copy the address, open a website                                                      | Android _Share_ target, QR scan, and a "check the address you just copied?" prompt      |
-| After you buy                          | Shows the state at the moment you look                                                | Background re-checks and a notification when the score drops                            |
-| Your whole wallet                      | One token at a time                                                                   | One tap ranks every holding and sums the **dollar value at risk**                       |
-| Linked wallets (bundles)               | Top-holder percentages; funding links usually need a separate tool (e.g., Bubblemaps) | Finds top holders funded by the same wallet — the classic bundle / sniper setup         |
-| How the score is made                  | Often a single number with opaque weights                                             | Open methodology: every point taken off is shown, in the app and below                  |
-| Fake-ticker impostors                  | Varies by tool                                                                        | "Not the real $BONK" — compared with the top-500 CoinGecko coins, with the real address |
-| Proof of what you knew                 | —                                                                                     | Sign the verdict with your wallet, or store it as a Solana memo                         |
+|                                        | Web scanners (e.g., RugCheck, Solsniffer)                                             | Token Scout                                                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Check a token you saw on X or Telegram | Copy the address, open a website                                                      | Android _Share_ target, QR scan, and a "check the address you just copied?" prompt                                                   |
+| After you buy                          | Shows the state at the moment you look                                                | **Insider Exit Alarm**: a push when top holders, linked clusters, or the dev sell, or liquidity is pulled; also when the score drops |
+| Your whole wallet                      | One token at a time                                                                   | One tap ranks every holding and sums the **dollar value at risk**                                                                    |
+| Linked wallets (bundles)               | Top-holder percentages; funding links usually need a separate tool (e.g., Bubblemaps) | Finds top holders funded by the same wallet — the classic bundle / sniper setup                                                      |
+| How the score is made                  | Often a single number with opaque weights                                             | Open methodology: every point taken off is shown, in the app and below                                                               |
+| Fake-ticker impostors                  | Varies by tool                                                                        | "Not the real $BONK" — compared with the top-500 CoinGecko coins, with the real address                                              |
+| Proof of what you knew                 | —                                                                                     | Sign the verdict with your wallet, or store it as a Solana memo                                                                      |
 
 Wallet-level warnings (such as Phantom's) protect you from known malicious tokens once they reach your wallet. Token Scout explains _why_ an unknown token is risky _before_ you buy it, and keeps watching it after.
 
@@ -45,21 +51,22 @@ Most new Solana tokens are traps: supply that can be printed, tokens that can be
 
 ## What Token Scout does
 
-|                           |                                                                                                                                                                                                                       |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Check any token**       | Paste an address or any link that contains one, or scan a QR code. In ~2 s: a 0–100 score, a verdict (_Looks OK / Be careful / High risk_), and every red flag explained in one plain sentence.                       |
-| **Check my whole wallet** | Connect with Mobile Wallet Adapter. Token Scout reads your token accounts (read-only) and ranks every holding riskiest-first. A red card sums up the **money at risk**: the dollar value sitting in high-risk tokens. |
-| **Watchlist alerts**      | Star a token. Token Scout re-checks it in the background (Android WorkManager, ~15 min) and notifies you when the score drops 10+ points or the verdict gets worse.                                                   |
-| **Linked wallets**        | For the top 10 holders, Token Scout looks up who sent each wallet its first SOL. Several big holders funded by one wallet are probably one person.                                                                    |
-| **Fake-ticker check**     | A token that copies the ticker of a top-500 CoinGecko coin (or SOL, USDC, USDT, JUP, BONK, SKR) with a different address is flagged _Not the real $TICKER_ and shows the real address.                                |
-| **Can you sell it?**      | A real $100 sell quote from Jupiter. No route = red flag (the classic honeypot); a big price impact = warning.                                                                                                        |
-| **Radar**                 | Trending and brand-new Solana pools from CoinGecko, each pre-scored for rug-pull risk. Tap any row for the full report.                                                                                               |
-| **Share to Token Scout**  | Tap _Share_ on any DEX Screener, pump.fun, Jupiter, Solscan, Birdeye, or GeckoTerminal link in X, Telegram, or a browser → the report opens.                                                                          |
-| **Copied an address?**    | Copy a token address anywhere and open Token Scout: it offers to check that exact address.                                                                                                                            |
-| **Check before you buy**  | "Buy on Jupiter" opens the swap only after the check; high-risk tokens get an explicit _"Are you sure?"_ first. Token Scout never touches funds.                                                                      |
-| **Signed record**         | Sign the verdict (a free message signature, behind a fingerprint or screen-lock check) or store it as a Solana memo.                                                                                                  |
-| **Seeker-native**         | Sign In With Solana in the same prompt as Connect, then your Seeker Genesis Token, `.skr` name, and SKR balance.                                                                                                      |
-| **Your currency**         | Prices in 14 currencies, including USD, EUR, UAH, and SOL (rates from CoinGecko).                                                                                                                                     |
+|                           |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Check any token**       | Paste an address or any link that contains one, or scan a QR code. In ~2 s: a 0–100 score, a verdict (_Looks OK / Be careful / High risk_), and every red flag explained in one plain sentence.                                                                                                                                                                                                                                                                                   |
+| **Check my whole wallet** | Connect with Mobile Wallet Adapter. Token Scout reads your token accounts (read-only) and ranks every holding riskiest-first. A red card sums up the **money at risk**: the dollar value sitting in high-risk tokens.                                                                                                                                                                                                                                                             |
+| **Insider Exit Alarm**    | When you star a token, Token Scout stores a snapshot of its insiders: top person wallets (pools, exchanges and burn accounts excluded), linked clusters, the dev share, and liquidity. Every re-check compares against it and sends a push if a top wallet sold half its bag, a linked cluster sold half together (selling spread over many wallets is summed as one person), the dev sold, or liquidity fell 30%+. One tap guards a whole wallet. Everything stays on the phone. |
+| **Watchlist alerts**      | Star a token. Token Scout re-checks it in the background (Android WorkManager, ~15 min) and notifies you when the score drops 10+ points or the verdict gets worse.                                                                                                                                                                                                                                                                                                               |
+| **Linked wallets**        | For the top 10 holders, Token Scout looks up who sent each wallet its first SOL. Several big holders funded by one wallet are probably one person.                                                                                                                                                                                                                                                                                                                                |
+| **Fake-ticker check**     | A token that copies the ticker of a top-500 CoinGecko coin (or SOL, USDC, USDT, JUP, BONK, SKR) with a different address is flagged _Not the real $TICKER_ and shows the real address.                                                                                                                                                                                                                                                                                            |
+| **Can you sell it?**      | A real $100 sell quote from Jupiter. No route = red flag (the classic honeypot); a big price impact = warning.                                                                                                                                                                                                                                                                                                                                                                    |
+| **Radar**                 | Trending and brand-new Solana pools from CoinGecko, each pre-scored for rug-pull risk. Tap any row for the full report.                                                                                                                                                                                                                                                                                                                                                           |
+| **Share to Token Scout**  | Tap _Share_ on any DEX Screener, pump.fun, Jupiter, Solscan, Birdeye, or GeckoTerminal link in X, Telegram, or a browser → the report opens.                                                                                                                                                                                                                                                                                                                                      |
+| **Copied an address?**    | Copy a token address anywhere and open Token Scout: it offers to check that exact address.                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Check before you buy**  | "Buy on Jupiter" opens the swap only after the check; high-risk tokens get an explicit _"Are you sure?"_ first. Token Scout never touches funds.                                                                                                                                                                                                                                                                                                                                  |
+| **Signed record**         | Sign the verdict (a free message signature, behind a fingerprint or screen-lock check) or store it as a Solana memo.                                                                                                                                                                                                                                                                                                                                                              |
+| **Seeker-native**         | Sign In With Solana in the same prompt as Connect, then your Seeker Genesis Token, `.skr` name, and SKR balance.                                                                                                                                                                                                                                                                                                                                                                  |
+| **Your currency**         | Prices in 14 currencies, including USD, EUR, UAH, and SOL (rates from CoinGecko).                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ### How the score works (open methodology)
 
@@ -123,6 +130,21 @@ Single checks stay free. Revenue comes from people who trade every day and from 
 - **Health and logs**: `/api/health?deep=1` checks the upstream providers; every request writes one structured log line.
 - The camera is used only to read QR codes; no images are stored or sent.
 
+## Reliability
+
+| If this fails…           | …the user sees                                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| CoinGecko Pro API        | The same report from the public GeckoTerminal API (slower, same data).                                                         |
+| Both CoinGecko endpoints | A reduced report from DexScreener with a _limited data_ banner; unknown checks stay unknown, never "safe".                     |
+| Solana RPC (Helius)      | Optional checks (mint/freeze, top holders, linked wallets) return _not checked_ after a 2.5 s timeout; the report still loads. |
+| Jupiter                  | The sell-route and verified-list checks are skipped and marked as such.                                                        |
+| Too many requests        | HTTP 429 with `Retry-After`; the app shows "please wait a moment". Per-IP bucket: 30 requests burst, 1 per second refill.      |
+| No internet on the phone | A clear offline message; the watchlist and its last results stay on the device.                                                |
+
+Caches on the proxy: reports 60 s (10 s when linked-wallet data is still partial), on-chain extras 10 min, linked wallets 30 min, a wallet's first funder 7 days (it never changes), Jupiter lists 12 h. `/api/health?deep=1` probes every provider; every request writes one structured log line (route, status, ms, provider fallbacks).
+
+**Quota math (measured 13 Dec 2026 on BONK, JUP and a fresh pump.fun token):** a cold report makes 3–9 Solana RPC requests and 7–12 CoinGecko requests; a cached one makes none. Worst case for 1,000 users × 5 checks a day with no cache hits: ~45,000 RPC and ~60,000 CoinGecko requests a day. Popular tokens are shared across users through the caches, so real numbers are lower; past the free tiers, the paid tier or a second RPC is a config change (`SOLANA_RPC`).
+
 ## Architecture
 
 ```
@@ -150,7 +172,14 @@ npm install
 npm run android        # uses https://token-scout-proxy.vercel.app by default
 ```
 
-Test the risk engine against live data: `npx tsx scripts/test-risk.mts <token address>` (needs the local proxy).
+Tests:
+
+```bash
+npm test                                   # offline: Insider Exit Alarm rules + SIWS signature checks
+npx jiti scripts/test-risk.mts             # 120 live cases against the public proxy (no key needed)
+SCOUT_API=http://localhost:8787/api npx jiti scripts/test-risk.mts   # same, against your local proxy
+npm run ci                                 # types, lint, format, tests
+```
 
 ## Built during the hackathon
 
@@ -158,7 +187,7 @@ Scaffolded from the official Solana Mobile template (`npx solana-mobile@latest c
 
 ## Roadmap
 
-1. **Bundle & sniper detection** for pools under 24 h, and linked-wallet checks beyond the top 10.
+1. **Sniper detection** for pools under 24 h (first-block buyers), and linked-wallet checks beyond the top 10.
 2. **Home-screen widget** with your wallet's risk score.
 3. **Safe swap**: a Jupiter swap that re-checks the token and blocks high-risk ones.
 4. **Solana dApp Store** release for Seeker.

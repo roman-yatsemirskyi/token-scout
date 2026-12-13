@@ -79,7 +79,7 @@ export function ScoutUiCheckRow({ check }: { check: Check }) {
         className="w-10 pt-0.5 text-right text-sm font-semibold"
         style={{ color: check.penalty ? color : '#9CA3AF' }}
       >
-        {check.penalty ? `−${check.penalty}` : '0'}
+        {check.penalty ? `−${check.penalty}` : ''}
       </Text>
     </View>
   )
