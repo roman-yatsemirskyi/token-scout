@@ -1,24 +1,35 @@
 # Token Scout — know before you ape
 
-[![CI](https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml/badge.svg)](https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml)
+<p align="center"><img src="docs/dapp-store/banner-1200x600.png" alt="Token Scout — Solana token risk on your phone" width="100%"></p>
 
-**The Solana token checker that catches linked-wallet bundles, keeps watching a token after you buy it, and tells you how much of your wallet is at risk — natively on your phone, at the moment you are about to trade.**
+<p align="center">
+  <a href="https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.3/TokenScout.apk"><img src="https://img.shields.io/badge/APK-v1.4.3_·_96_MB-181717?logo=android&logoColor=white&style=for-the-badge" alt="Download the APK"></a>
+  <a href="https://youtu.be/N54_0dlmEJc"><img src="https://img.shields.io/badge/Demo-video-FF0000?logo=youtube&logoColor=white&style=for-the-badge" alt="Watch the demo video"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml"><img src="https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml/badge.svg" alt="CI: types, lint, format, tests, Android build"></a>
+  <img src="https://img.shields.io/badge/Android-10+-3DDC84?logo=android&logoColor=white" alt="Android 10+">
+  <img src="https://img.shields.io/badge/Expo-React_Native-000020?logo=expo&logoColor=white" alt="Expo / React Native">
+  <img src="https://img.shields.io/badge/Solana-Mobile_Wallet_Adapter-9945FF?logo=solana&logoColor=white" alt="Solana Mobile Wallet Adapter">
+  <img src="https://img.shields.io/badge/Data-CoinGecko_API-8DC63F" alt="CoinGecko API">
+  <img src="https://img.shields.io/badge/License-Apache--2.0-blue" alt="Apache-2.0">
+</p>
 
-🚨 **New in v1.4 — Insider Exit Alarm with linked-wallet clusters.** Insiders split a bag across many small wallets so no single sale looks like a dump. Token Scout links the top holders by who funded them and sums their selling: when that one person exits — or a top wallet or the developer sells, or liquidity is pulled — your phone gets a push in the background. Scanners check once; Token Scout keeps watching.
+**Scanners check a token once. Token Scout keeps watching after you buy — and pings your phone the moment the insiders exit.**
 
-Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobile Apps track. Runs on any Android 10+ phone; best on Solana Seeker.
+A native Android app for Solana traders: in ~2 s it catches linked-wallet bundles, fake tickers, and honeypots; it shows the dollar value at risk across your whole wallet; and its **Insider Exit Alarm** fires a push when a linked cluster, a top wallet, or the developer sells, or liquidity is pulled. Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobile Apps track. Any Android 10+ phone; best on Solana Seeker.
 
-**⬇ APK:** [TokenScout.apk (v1.4.3)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.3/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc)
+**⬇ APK:** [TokenScout.apk (v1.4.3)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.3/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc) · **Release:** [v1.4.3](https://github.com/roman-yatsemirskyi/token-scout/releases/tag/v1.4.3) · **License:** Apache-2.0 · **dApp Store–ready:** listing kit in [`docs/dapp-store`](docs/dapp-store)
 
-> **Not financial advice.** Token Scout reads public onchain and market data and explains the risk it finds. A good score is not a guarantee, and a bad score is not an accusation. Always do your own research.
+> **Not financial advice.** Token Scout is an automated heuristic check of public onchain and market data. A good score is not a guarantee — a token can still rug later — and a bad score is not an accusation.
 
 ## For judges — test it in 60 seconds
 
-1. **Install** the APK (Seeker or any Android 10+). No account, no API key.
-2. **Scout** tab → tap the **BONK** chip → a full report in ~2 s. Tap **Try a risky one** to see a real scam token flagged _High risk_.
-3. **Wallet** tab → **Connect & sign in** → approve in your wallet (Seed Vault on Seeker; elsewhere any Mobile Wallet Adapter wallet, e.g., Phantom or Solflare). One prompt connects and signs a free _Sign In With Solana_ message.
-4. **Scout** → **Check my whole wallet** → every holding ranked riskiest-first, with the **money at risk** in dollars. Read-only: nothing is signed or sent.
-5. Tap **Guard these tokens** (or the ☆ on any report): each row now says _🛡 Insider Exit Alarm on_. The phone re-checks in the background; **Re-check all** does it right away.
+1. **Install** the APK. No account, no API key.
+2. **Scout** → tap **BONK** → full report in ~2 s. Tap **Try a risky one** → a real scam flagged _High risk_.
+3. **Wallet** → **Connect & sign in** → approve once in your wallet (Seed Vault on Seeker; any Mobile Wallet Adapter wallet elsewhere). One prompt = connect + a free _Sign In With Solana_ message. No wallet app on the emulator? Install **Fake Wallet** from the [Mobile Wallet Adapter releases](https://github.com/solana-mobile/mobile-wallet-adapter/releases). Fake Wallet may show _Status: Verification failed_ for the app identity; that is the test wallet's own check, and sign-in still completes and is verified by the server.
+4. **Scout** → **Check my whole wallet** → holdings ranked riskiest-first, plus the **money at risk**. Read-only.
+5. **Guard these tokens** → every row shows _🛡 Insider Exit Alarm on_; **Re-check all** runs it now.
 
 | Fake $BONK caught                                                                                                  | Money at risk                                                                                                                              | Radar                                                                                  | Seeker sign-in                                                                                                               |
 | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -29,6 +40,7 @@ Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobil
 | ![Watchlist: VirusBall "Liquidity pulled −100%", pump "The developer is selling", fake tokens tagged](docs/screenshots/5-insider-exit-alarm.png) | ![Two Token Scout push notifications: developer selling, liquidity pulled](docs/screenshots/6-real-alarm-push.png) | ![Verdict signed by the wallet: signer and ed25519 signature shown](docs/screenshots/7-signed-verdict.png) |
 
 **Caught live on 13 Dec 2026, not simulated.** We starred fresh pools from Radar → New pools. VirusBall ([pool](https://www.geckoterminal.com/solana/pools/BdE8Do7z8ZVgj8juew3Xmg5ezsixq5XnCHZvc6mEtCh9), created 20:13 UTC) was already _High risk_ in Radar when we starred it at 20:14 UTC; the first full check recorded $10,182 of liquidity. At 20:44 UTC the phone got _"🚨 VirusBall: Liquidity pulled: −100% — Pool liquidity fell from $10,182 to $0"_; GeckoTerminal shows the pool at $0.0058. Another starred token got _"🚨 pump: The developer is selling"_.
+
 ---
 
 ## Why not just RugCheck, Birdeye, or Phantom's warnings?
@@ -180,8 +192,12 @@ Tests:
 npm test                                   # offline: Insider Exit Alarm rules + SIWS signature checks
 npx jiti scripts/test-risk.mts             # 120 live cases against the public proxy (no key needed)
 SCOUT_API=http://localhost:8787/api npx jiti scripts/test-risk.mts   # same, against your local proxy
-npm run ci                                 # types, lint, format, tests
+npm run ci                                 # types, lint, format, tests, Android prebuild
 ```
+
+[CI](https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml) runs `npm run ci` and a clean Android build (`assembleDebug`) on every push. The release signing key never leaves the developer's machine.
+
+`npm audit`: 0 high or critical. The 8 moderate findings sit in two chains: `css-what` (via `react-native-svg`, reached only when parsing CSS inside SVG strings; the app renders bundled icons only, never remote or user SVG) and `minimatch` (via `@expo/fingerprint`, a build-time tool). Neither is reachable from user input.
 
 ## Built during the hackathon
 
@@ -192,8 +208,12 @@ Scaffolded from the official Solana Mobile template (`npx solana-mobile@latest c
 1. **Sniper detection** for pools under 24 h (first-block buyers), and linked-wallet checks beyond the top 10.
 2. **Home-screen widget** with your wallet's risk score.
 3. **Safe swap**: a Jupiter swap that re-checks the token and blocks high-risk ones.
-4. **Solana dApp Store** release for Seeker.
+4. **Solana dApp Store publication.** The listing kit (512 px icon, 1200×600 banner, listing text) and the release-signed APK are ready; publishing is the next step.
 5. **Pro tier** in USDC via Solana Pay.
+
+## License
+
+Apache-2.0 — see [LICENSE](LICENSE).
 
 ---
 
