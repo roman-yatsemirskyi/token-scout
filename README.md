@@ -1,12 +1,14 @@
 # Token Scout — know before you ape
 
+[![CI](https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml/badge.svg)](https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml)
+
 **The Solana token checker that catches linked-wallet bundles, keeps watching a token after you buy it, and tells you how much of your wallet is at risk — natively on your phone, at the moment you are about to trade.**
 
 🚨 **New in v1.4 — Insider Exit Alarm with linked-wallet clusters.** Insiders split a bag across many small wallets so no single sale looks like a dump. Token Scout links the top holders by who funded them and sums their selling: when that one person exits — or a top wallet or the developer sells, or liquidity is pulled — your phone gets a push in the background. Scanners check once; Token Scout keeps watching.
 
 Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobile Apps track. Runs on any Android 10+ phone; best on Solana Seeker.
 
-**⬇ APK:** [TokenScout.apk (v1.4.2)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.2/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc)
+**⬇ APK:** [TokenScout.apk (v1.4.3)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.3/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc)
 
 > **Not financial advice.** Token Scout reads public onchain and market data and explains the risk it finds. A good score is not a guarantee, and a bad score is not an accusation. Always do your own research.
 
