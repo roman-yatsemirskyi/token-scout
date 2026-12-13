@@ -1688,7 +1688,23 @@ async function route_(request, url, route, key, env) {
         while (queue.length) {
           const a = queue.shift()
           try {
-            reports[a] = await cachedReport(a, key)
+            const r = await cachedReport(a, key)
+            // Fake-ticker check for every holding, so a fake $BONK next to the real one gets the FAKE tag.
+            if (r?.token && r.token.impostorOf === undefined) {
+              const [imp, jup] = await Promise.all([
+                impostorOf(
+                  { mint: r.token.address ?? a, symbol: r.token.symbol, coingeckoId: r.token.coingeckoId },
+                  key,
+                  800,
+                  jupRefs(),
+                ).catch(() => null),
+                jupStatus(a, 800).catch(() => null),
+              ])
+              reports[a] = {
+                ...r,
+                token: { ...r.token, impostorOf: imp ?? null, jupVerified: jup ? jup.verified : null },
+              }
+            } else reports[a] = r
           } catch (e) {
             reports[a] = { error: e.rateLimited ? 'rate limited' : 'unavailable' }
           }
