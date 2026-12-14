@@ -188,9 +188,10 @@ export const PENALTY: Record<Level, number> = { ok: 0, unknown: 5, warn: 12, dan
 export const SCORE_CAP = 35
 // impostor: a copy of a top coin's ticker (order 17) is as bad as a honeypot for the buyer.
 export const CRITICAL_IDS = ['mint', 'freeze', 'honeypot', 'impostor']
-// Label thresholds: Looks OK >= 75; Be careful 45..74; High risk < 45 or any red flag.
+// Label thresholds: Looks OK >= 75; Be careful 45..74; High risk < 45 or any red flag. Younger than 3 days: at most Be careful.
 export const THRESHOLD_OK = 75
 export const THRESHOLD_CAREFUL = 45
+export const TOO_NEW_DAYS = 3
 // "Established token": holder concentration, sell pressure and issuer authorities are informational for it.
 export const ESTABLISHED_MIN_DAYS = 90
 export const ESTABLISHED_MIN_LIQUIDITY_USD = 1_000_000
@@ -242,7 +243,7 @@ function t22Name(e: string): string {
 }
 
 export function usd(n: number | null | undefined): string {
-  if (n === null || n === undefined) return 'n/a'
+  if (n === null || n === undefined) return 'no price'
   if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`
   if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`
   if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`
@@ -903,10 +904,13 @@ export function assess(
   const capped = criticals.length > 0 && rawScore > SCORE_CAP
   const score = criticals.length > 0 ? Math.min(rawScore, SCORE_CAP) : rawScore
   const dangers = scored.filter((c) => c.level === 'danger')
+  // A token trading for less than TOO_NEW_DAYS is never "Looks OK", even without red flags (court 14.12, judge 5:
+  // BRUME, 12h old, got a green 76). Most rug pulls happen in the first days; the score itself is not changed.
+  const tooNew = oldestPoolDays !== null && oldestPoolDays < TOO_NEW_DAYS
   const label: Verdict['label'] =
     criticals.length > 0 || dangers.length > 0 || score < THRESHOLD_CAREFUL
       ? 'High risk'
-      : score < THRESHOLD_OK
+      : score < THRESHOLD_OK || tooNew
         ? 'Be careful'
         : 'Looks OK'
   const level: Level = label === 'High risk' ? 'danger' : label === 'Be careful' ? 'warn' : 'ok'
@@ -919,9 +923,11 @@ export function assess(
           .sort((a, b) => Number(!!b.critical) - Number(!!a.critical))
           .map((d) => (d.id === 'linked' ? d.title : lowerFirstWord(d.title))) // keep tickers, addresses and names as written
           .join('; ')}.`
-      : label === 'Be careful'
-        ? 'No critical red flags, but some warning signs. Size your position carefully.'
-        : 'No red flags found in CoinGecko onchain data. Always do your own research.'
+      : label === 'Be careful' && tooNew && score >= THRESHOLD_OK
+        ? `Too new to call safe: trading started ${oldestPoolDays! < 1 ? `${Math.max(1, Math.round(oldestPoolDays! * 24))}h` : `${Math.round(oldestPoolDays! * 10) / 10} days`} ago. No red flags yet, but most rug pulls happen in the first days.`
+        : label === 'Be careful'
+          ? 'No critical red flags, but some warning signs. Size your position carefully.'
+          : 'No red flags found in CoinGecko onchain data. Always do your own research.'
 
   // Critical flags first, then the most serious.
   const order: Record<Level, number> = { danger: 0, warn: 1, unknown: 2, ok: 3 }

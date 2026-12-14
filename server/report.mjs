@@ -251,6 +251,7 @@ export function json(body, status = 200, extra = {}) {
       'content-type': 'application/json; charset=utf-8',
       'access-control-allow-origin': '*',
       'cache-control': `public, max-age=${CACHE_SECONDS}`,
+      'x-content-type-options': 'nosniff',
       ...extra,
     },
   })
@@ -266,6 +267,35 @@ export function fail(status, code, message, extra = {}, headers = {}) {
 export const TOKEN_CACHE_HEADER = `public, max-age=${CACHE_SECONDS}, s-maxage=${CACHE_SECONDS}, stale-while-revalidate=300`
 export const inflight = new Map() // cache key -> Promise (dedupe concurrent cold requests)
 
+// Negative cache: an address CoinGecko has no data for stays "not found" for 10 minutes, so probing random
+// addresses does not spend the CoinGecko quota again and again (per serverless instance, like every cache here).
+export const NEG_SECONDS = 600
+export const negCache = new Map() // address -> at
+export function isNegCached(address, now = Date.now()) {
+  const at = negCache.get(address)
+  return at !== undefined && now - at < NEG_SECONDS * 1000
+}
+// Cold-report budget per serverless instance: at most COLD_PER_MIN reports built from the providers per minute.
+// Over it the request gets 503 busy with Retry-After; cached answers are never limited.
+export const COLD_PER_MIN = 60
+const coldTimes = []
+export function takeCold(now = Date.now()) {
+  while (coldTimes.length && now - coldTimes[0] >= 60_000) coldTimes.shift()
+  if (coldTimes.length >= COLD_PER_MIN) return Math.max(1, Math.ceil((60_000 - (now - coldTimes[0])) / 1000))
+  coldTimes.push(now)
+  return 0
+}
+export function resetCold() {
+  coldTimes.length = 0
+}
+export class BusyError extends Error {
+  constructor(retryAfter) {
+    super('busy')
+    this.busy = true
+    this.retryAfter = retryAfter
+  }
+}
+
 // full = /api/token report with on-chain extras; portfolio uses the lighter CoinGecko-only report.
 export async function cachedReport(address, key, full = false, env = {}) {
   const ck = (full ? 'full:' : 'cg:') + address
@@ -276,7 +306,10 @@ export async function cachedReport(address, key, full = false, env = {}) {
       (partialReports.has(hit.body) || hit.body.degraded ? PARTIAL_CACHE_SECONDS : CACHE_SECONDS) * 1000
   )
     return hit.body
+  if (isNegCached(address)) return null
   if (inflight.has(ck)) return inflight.get(ck)
+  const wait = takeCold()
+  if (wait) throw new BusyError(wait)
   const pr = (full ? buildFullReport(address, key, env) : buildReport(address, key))
     // Both CoinGecko endpoints down or rate limited: a reduced report from DexScreener (an independent provider).
     .catch(async (e) => {
@@ -288,6 +321,10 @@ export async function cachedReport(address, key, full = false, env = {}) {
       if (body) {
         cache.set(ck, { at: Date.now(), body })
         if (cache.size > 500) cache.delete(cache.keys().next().value)
+        negCache.delete(address)
+      } else if (body === null) {
+        negCache.set(address, Date.now())
+        if (negCache.size > 5000) negCache.delete(negCache.keys().next().value)
       }
       return body
     })

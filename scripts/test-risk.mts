@@ -385,6 +385,10 @@ if (args.length) {
       impostorOf: { id: 'goat', name: 'Goat', symbol: 'GOAT', realMint: null, marketCapRank: 300, source: 'coingecko' },
     }),
     impostorNo: perfect({ impostorOf: null }),
+    // Court 14.12, judge 5: a clean token trading for 12h (or 2.5 days) is "too new to call safe", never Looks OK.
+    young12h: perfect({}, 12),
+    young60h: perfect({}, 60),
+    old4d: perfect({}, 96),
     // Unverified spam: tiny top pool, inflated total reserve -> still judged by the top pool.
     totalReserveSpam: {
       ...perfect({ totalReserveUsd: 50_000_000 }),
@@ -919,6 +923,19 @@ if (args.length) {
     threw = true
   }
   expect('sellQuote: no price -> throws', threw)
+  expect(
+    'clean token 12h old: Be careful (not Looks OK), "Too new to call safe"',
+    v.young12h.label === 'Be careful' &&
+      v.young12h.summary.startsWith('Too new to call safe') &&
+      v.young12h.score >= 75,
+    `${v.young12h.label} ${v.young12h.score}: ${v.young12h.summary}`,
+  )
+  expect(
+    'clean token 2.5 days old: Be careful, "Too new to call safe"',
+    v.young60h.label === 'Be careful' && v.young60h.summary.startsWith('Too new to call safe'),
+    `${v.young60h.label} ${v.young60h.score}`,
+  )
+  expect('clean token 4 days old: Looks OK again', v.old4d.label === 'Looks OK', `${v.old4d.label} ${v.old4d.score}`)
   expect(
     'penalties add up',
     Object.values(v).every((x) => x.rawScore === Math.max(0, 100 - x.checks.reduce((s, c) => s + c.penalty, 0))),

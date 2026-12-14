@@ -5,7 +5,7 @@
     "android:build": "expo prebuild -p android",
     "build": "tsc --noEmit && npm run android:build",
     "ci": "tsc --noEmit && npm run lint:check && npm run format:check && npm test && npm run android:build",
-    "test": "jiti scripts/test-insider-exit.mts && node --experimental-strip-types scripts/test-siws.mts",
+    "test": "jiti scripts/test-insider-exit.mts && node --experimental-strip-types scripts/test-siws.mts && node scripts/test-server-guards.mjs",
     "dev": "expo start --clear --dev-client --reset-cache",
     "doctor": "npx -y expo-doctor@latest",
     "format": "prettier --write .",

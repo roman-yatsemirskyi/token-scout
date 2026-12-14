@@ -7,7 +7,7 @@ import { BASE58, NET, PRO, PUBLIC, cgOnce, stats } from './core.mjs'
 import { DEX } from './dex.mjs'
 import { jupBulk, jupRefs, jupStatus, rpc } from './onchain.mjs'
 import { PARTIAL_CACHE_SECONDS, partialReports } from './linked.mjs'
-import { TOKEN_CACHE_HEADER, cachedReport, fail, fiatRates, json } from './report.mjs'
+import { TOKEN_CACHE_HEADER, cachedReport, fail, fiatRates, isNegCached, json } from './report.mjs'
 import { RADAR_SECONDS, cachedRadar } from './radar.mjs'
 export * from './core.mjs'
 export * from './dex.mjs'
@@ -92,6 +92,21 @@ async function deepHealth(key, env) {
   return { ok: core.some((c) => c.ok), degraded: checks.some((c) => !c.ok), checks, stats }
 }
 
+// deep=1 asks 5 providers, so its result is kept for 45 s per instance: repeated calls (monitors, curious users)
+// do not spend the providers' quotas, including the public GeckoTerminal fallback.
+export const HEALTH_SECONDS = 45
+let healthMemo = null // { at, body }
+export async function cachedDeepHealth(key, env, now = Date.now()) {
+  if (healthMemo && now - healthMemo.at < HEALTH_SECONDS * 1000)
+    return { ...healthMemo.body, cached: true, ageS: Math.round((now - healthMemo.at) / 1000) }
+  const body = await deepHealth(key, env)
+  healthMemo = { at: now, body }
+  return { ...body, cached: false, ageS: 0 }
+}
+export function resetHealthMemo() {
+  healthMemo = null
+}
+
 const COST = { radar: 2, fx: 1, token: 1 }
 
 export async function handle(request, env = {}) {
@@ -115,7 +130,7 @@ async function route_(request, url, route, key, env) {
     if (url.searchParams.get('deep') !== '1') return json({ ok: true }, 200, { 'cache-control': 'no-store' })
     if (takeTokens(clientIp(request), 5))
       return fail(429, 'rate_limited', 'Too many requests right now. Please try again in a minute.')
-    const h = await deepHealth(key, env)
+    const h = await cachedDeepHealth(key, env)
     return json(h, h.ok ? 200 : 503, { 'cache-control': 'no-store' })
   }
   const nAddr =
@@ -174,7 +189,7 @@ async function route_(request, url, route, key, env) {
               }
             } else reports[a] = r
           } catch (e) {
-            reports[a] = { error: e.rateLimited ? 'rate limited' : 'unavailable' }
+            reports[a] = { error: e.busy ? 'busy' : e.rateLimited ? 'rate limited' : 'unavailable' }
           }
         }
       }
@@ -184,12 +199,14 @@ async function route_(request, url, route, key, env) {
 
     const address = (url.searchParams.get('address') || '').trim()
     if (!BASE58.test(address)) return fail(400, 'bad_address', 'Not a valid Solana token address.')
+    const negHit = isNegCached(address)
     const body = await cachedReport(address, key, true, env)
     if (!body)
       return fail(
         404,
         'not_found',
         'CoinGecko has no onchain data for this address on Solana (not a token or a known pool).',
+        { cached: negHit },
       )
     // Partial linked-holders data: no CDN stale-while-revalidate, so the next request reaches us and gets it complete.
     const short = partialReports.has(body) || body.degraded
@@ -200,6 +217,14 @@ async function route_(request, url, route, key, env) {
   } catch (e) {
     // Internal error text stays in the log only; the client gets a stable code and a human sentence.
     logLine({ route, error: String(e?.message || e).slice(0, 200) })
+    if (e.busy)
+      return fail(
+        503,
+        'busy',
+        'Token Scout is busy right now. Please try again in a moment.',
+        {},
+        { 'retry-after': String(e.retryAfter) },
+      )
     if (e.rateLimited) return fail(429, 'rate_limited', 'Too many requests right now. Please try again in a minute.')
     return fail(502, 'provider_error', 'Data provider error, try again in a moment.')
   }

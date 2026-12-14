@@ -179,7 +179,9 @@ export function quickAssess({
   )
   const score = critical ? Math.min(rawScore, SCORE_CAP) : rawScore
   const hasDanger = flags.some((f) => f.level === 'danger')
-  const level = hasDanger || score < THRESHOLD_CAREFUL ? 'danger' : score < THRESHOLD_OK ? 'warn' : 'ok'
+  // Same rule as the app (risk.ts TOO_NEW_DAYS): a pool younger than 3 days is never "Looks OK".
+  const tooNew = ageHours !== null && ageHours < 72
+  const level = hasDanger || score < THRESHOLD_CAREFUL ? 'danger' : score < THRESHOLD_OK || tooNew ? 'warn' : 'ok'
   const rank = { danger: 0, warn: 1 }
   const reasons = flags
     .filter((f) => (f.level === 'danger' || f.level === 'warn') && f.text)

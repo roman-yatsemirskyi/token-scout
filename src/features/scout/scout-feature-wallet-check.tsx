@@ -15,7 +15,7 @@ import { ellipsify } from '@/features/wallet/util/ellipsify'
 
 import { friendlyError } from './api'
 import { useMoney } from './currency'
-import { isFake, LEVEL_COLOR, ScoutUiAttribution, ScoutUiFakeTag, ScoutUiSection } from './scout-ui'
+import { isFake, LEVEL_COLOR, ScoutUiAttribution, ScoutUiFakeTag, ScoutUiSection, verdictReason } from './scout-ui'
 import { snapshotOf } from './insider-exit'
 import { navigateOnce } from './scout-store'
 import { watchMany } from './watchlist-store'
@@ -109,7 +109,9 @@ export function ScoutFeatureWalletCheck() {
                       {isFake(h.verdict) ? <ScoutUiFakeTag /> : null}
                     </View>
                     <Text className="text-xs text-neutral-500">
-                      {h.verdict ? `${h.verdict.label} · ${h.verdict.score}/100` : (h.error ?? 'No data')}
+                      {h.verdict
+                        ? `${h.verdict.label} · ${h.verdict.score}/100${verdictReason(h.verdict)}`
+                        : (h.error ?? 'No data')}
                     </Text>
                   </View>
                   {h.valueUsd === null || h.valueUsd === undefined ? (

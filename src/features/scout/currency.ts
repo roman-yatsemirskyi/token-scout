@@ -66,7 +66,7 @@ export function useMoney() {
   return {
     currency: cur,
     format(usdValue: number | null | undefined) {
-      if (usdValue === null || usdValue === undefined) return 'n/a'
+      if (usdValue === null || usdValue === undefined) return 'no price'
       const n = usdValue * k
       const unit = CRYPTO[cur]
       const num = (v: number) => {

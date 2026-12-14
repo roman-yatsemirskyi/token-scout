@@ -64,9 +64,7 @@ export function ScoutFeatureEntry() {
       <View className="gap-2 pt-2">
         <Text className="text-3xl font-bold text-neutral-900 dark:text-white">Is this token safe?</Text>
         <Text className="text-base leading-6 text-neutral-600 dark:text-neutral-400">
-          Paste or scan a Solana token address, or a link that contains one. Token Scout checks the red flags that drain
-          wallets — printable supply, freezable tokens, whale concentration, thin liquidity, brand-new pools — and
-          explains them in plain English.
+          Paste or scan a Solana token address. We check the red flags that drain wallets.
         </Text>
       </View>
 

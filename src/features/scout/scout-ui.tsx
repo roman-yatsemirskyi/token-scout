@@ -134,6 +134,13 @@ export function ScoutUiScoreExplain({ verdict }: { verdict: Verdict }) {
 
 // A token that copies the ticker of a top coin: shown as FAKE next to its symbol everywhere (court 13.12: the fake
 // "Bonk" in a wallet and the real Bonk read as the same coin with two different scores).
+// Why a list row's label differs from what its score alone would say (court 14.12, judge 6).
+export function verdictReason(v: Pick<Verdict, 'label' | 'score'>): string {
+  if (v.label === 'High risk' && v.score >= THRESHOLD_CAREFUL) return ' · red flag'
+  if (v.label === 'Be careful' && v.score >= THRESHOLD_OK) return ' · too new'
+  return ''
+}
+
 export function isFake(v: Pick<Verdict, 'checks'> | null | undefined): boolean {
   return !!v?.checks.some((c) => c.id === 'impostor' && c.level === 'danger')
 }
@@ -183,11 +190,11 @@ export function ScoutUiScaleLegend({ verdict }: { verdict: Pick<Verdict, 'label'
           </View>
         ))}
       </View>
-      {byFlag ? (
-        <Text className="text-center text-xs text-neutral-600 dark:text-neutral-400">
-          High risk despite the score: at least one red flag below.
-        </Text>
-      ) : null}
+      <Text className="text-center text-xs text-neutral-600 dark:text-neutral-400">
+        {byFlag
+          ? 'High risk despite the score: at least one red flag below.'
+          : 'Any red flag = High risk, whatever the score. Under 3 days old: at most Be careful.'}
+      </Text>
     </View>
   )
 }
