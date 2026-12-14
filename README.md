@@ -86,6 +86,7 @@ Most new Solana tokens are traps: supply that can be printed, tokens that can be
 - **Looks OK**: 75+ and no red flags · **Be careful**: 45–74 · **High risk**: below 45 or any red flag.
 - **Critical cap**: an active mint authority, an active freeze authority, a honeypot flag, or a fake ticker keeps the score at **35 or lower**.
 - **Established tokens** (90+ days of trading plus real liquidity or market cap): holder concentration, sell pressure, and issuer mint/freeze become informational (e.g., USDC — the risk there is the issuer, not a rug pull). Honeypot is never softened.
+- **Tokens under 3 days old are capped at "Be careful"**, even with no red flags ("Too new to call safe"): most rug pulls happen in the first days.
 - **New tokens with little data** get a _provisional_ banner instead of a false "safe".
 - Every check is shown in the app with the points it took off (**Why this score**).
 
@@ -131,7 +132,7 @@ Single checks stay free. Revenue comes from people who trade every day and from 
 
 **Why it gets harder to copy over time (planned, not running yet):** every signed verdict and every score change is a timestamped record. A history like "High risk at 14:02, rugged at 18:30" cannot be recreated after the fact; stored over time it becomes a reputation dataset for Solana tokens. Today verdicts are signed in the user's wallet but not stored on our side, so the dataset has 0 records — it is the next step, not a claim.
 
-**Usage so far, honestly (14 Dec 2026):** a hackathon build. The APK has been downloaded 29 times across all GitHub releases, mostly by us and the judges. The proxy's request log (Vercel Hobby keeps only the last 12 hours) shows 613 requests in 11 hours, 144 of them from the Android app (120 of those are risk checks) — almost all from our own test devices. One real alarm so far: the VirusBall liquidity pull on 13 Dec, on our own phone. We publish no bigger numbers because we do not have them.
+**Usage so far, honestly (14 Dec 2026):** a hackathon build. The APK has been downloaded 31 times across all GitHub releases (GitHub API, 14 Dec 2026), mostly by us (our own test devices and reviewers). The proxy's request log (Vercel Hobby keeps only the last 12 hours) shows 613 requests in 11 hours, 144 of them from the Android app (120 of those are risk checks) — almost all from our own test devices. One real alarm so far: the VirusBall liquidity pull on 13 Dec, on our own phone. We publish no bigger numbers because we do not have them.
 
 **First users:** (1) Seeker owners through the Solana dApp Store — the listing kit is ready in `docs/dapp-store`; (2) every shared verdict card in X and Telegram carries the APK link, so a warning in a group chat brings the next user; (3) answers in "is this a rug?" threads on fresh pump.fun tokens with a Token Scout card. **We protect after the buy, we don't push to buy:** the swap opens only after a check, high-risk tokens get _Keep me safe_ first, and the Insider Exit Alarm keeps watching what you already hold.
 
@@ -140,7 +141,7 @@ Single checks stay free. Revenue comes from people who trade every day and from 
 - The app never holds keys or seed phrases. Signing happens only in your wallet (Seed Vault on Seeker), after a fingerprint or screen-lock check.
 - The wallet scan is read-only. What gets signed is only the verdict text or a memo — the app cannot move funds.
 - The CoinGecko API key lives only on the proxy (a Vercel environment secret), never in the APK or this repo.
-- **Rate limiting** on the proxy: a per-IP bucket per serverless instance, a budget of 60 cold reports per minute per instance (then 503 with `Retry-After`), and a 10-minute cache for "not found", so probing random addresses cannot burn the shared data quota.
+- **Rate limiting** on the proxy: a per-IP bucket per serverless instance, a budget of 60 cold reports per minute per instance (then 503 with `Retry-After`), and a 10-minute cache for "not found". Together they cap how fast random-address probing can spend the shared data quota (at most 60 cold reports per minute per instance); past the quota the proxy falls back to the public GeckoTerminal API.
 - **Untrusted token metadata is sanitized**: control and bidirectional characters (which can reverse or hide part of a name) and the memo field separator are stripped from names and symbols.
 - **Fallback data**: if the CoinGecko Pro API fails, the proxy asks the public GeckoTerminal API for the same onchain data; if both fail, it returns a reduced report from DexScreener, clearly marked as degraded. Unknown checks are shown as unknown, never as "safe".
 - **Health and logs**: `/api/health?deep=1` checks the upstream providers (5 requests, result kept for 45 s); every request writes one structured log line.
