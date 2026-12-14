@@ -131,7 +131,7 @@ Single checks stay free. Revenue comes from people who trade every day and from 
 
 **Why it gets harder to copy over time (planned, not running yet):** every signed verdict and every score change is a timestamped record. A history like "High risk at 14:02, rugged at 18:30" cannot be recreated after the fact; stored over time it becomes a reputation dataset for Solana tokens. Today verdicts are signed in the user's wallet but not stored on our side, so the dataset has 0 records — it is the next step, not a claim.
 
-**Usage so far, honestly (14 Dec 2026):** a hackathon build. The APK has been downloaded 29 times across all GitHub releases, mostly by us and the judges. The proxy's request log (Vercel Hobby keeps only the last 12 hours) shows 613 requests in 11 hours, 120 of them from the Android app — almost all from our own test devices. One real alarm so far: the VirusBall liquidity pull on 13 Dec, on our own phone. We publish no bigger numbers because we do not have them.
+**Usage so far, honestly (14 Dec 2026):** a hackathon build. The APK has been downloaded 29 times across all GitHub releases, mostly by us and the judges. The proxy's request log (Vercel Hobby keeps only the last 12 hours) shows 613 requests in 11 hours, 144 of them from the Android app (120 of those are risk checks) — almost all from our own test devices. One real alarm so far: the VirusBall liquidity pull on 13 Dec, on our own phone. We publish no bigger numbers because we do not have them.
 
 **First users:** (1) Seeker owners through the Solana dApp Store — the listing kit is ready in `docs/dapp-store`; (2) every shared verdict card in X and Telegram carries the APK link, so a warning in a group chat brings the next user; (3) answers in "is this a rug?" threads on fresh pump.fun tokens with a Token Scout card. **We protect after the buy, we don't push to buy:** the swap opens only after a check, high-risk tokens get _Keep me safe_ first, and the Insider Exit Alarm keeps watching what you already hold.
 
@@ -193,7 +193,7 @@ Tests:
 
 ```bash
 npm test                                   # offline: Insider Exit Alarm rules + SIWS signature checks
-npx jiti scripts/test-risk.mts             # 120 live cases against the public proxy (no key needed)
+npx jiti scripts/test-risk.mts             # 123 checks: live cases against the public proxy + synthetic ones (no key needed)
 SCOUT_API=http://localhost:8787/api npx jiti scripts/test-risk.mts   # same, against your local proxy
 npm run ci                                 # types, lint, format, tests, Android prebuild
 ```
