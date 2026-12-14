@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.5/TokenScout.apk"><img src="https://img.shields.io/badge/APK-v1.4.5_·_96_MB-181717?logo=android&logoColor=white&style=for-the-badge" alt="Download the APK"></a>
-  <a href="https://youtu.be/N54_0dlmEJc"><img src="https://img.shields.io/badge/Demo-video-FF0000?logo=youtube&logoColor=white&style=for-the-badge" alt="Watch the demo video"></a>
+  <a href="https://youtu.be/Y-lFUbEQ1WY"><img src="https://img.shields.io/badge/Demo-video-FF0000?logo=youtube&logoColor=white&style=for-the-badge" alt="Watch the demo video"></a>
 </p>
 <p align="center">
   <a href="https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml"><img src="https://github.com/roman-yatsemirskyi/token-scout/actions/workflows/ci.yml/badge.svg" alt="CI: types, lint, format, tests, Android build"></a>
@@ -19,7 +19,7 @@
 
 A native Android app for Solana traders: in ~2 s it catches linked-wallet bundles, fake tickers, and honeypots; it shows the dollar value at risk across your whole wallet; and its **Insider Exit Alarm** fires a push when a linked cluster, a top wallet, or the developer sells, or liquidity is pulled. Built for the **Long Tail hackathon** (CoinGecko API × Superteam), Seeker Mobile Apps track. Any Android 10+ phone; best on Solana Seeker.
 
-**⬇ APK:** [TokenScout.apk (v1.4.5)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.5/TokenScout.apk) · **▶ Demo video:** [youtu.be/N54_0dlmEJc](https://youtu.be/N54_0dlmEJc) · **Release:** [v1.4.5](https://github.com/roman-yatsemirskyi/token-scout/releases/tag/v1.4.5) · **License:** Apache-2.0 · **dApp Store–ready:** listing kit in [`docs/dapp-store`](docs/dapp-store)
+**⬇ APK:** [TokenScout.apk (v1.4.5)](https://github.com/roman-yatsemirskyi/token-scout/releases/download/v1.4.5/TokenScout.apk) · **▶ Demo video:** [youtu.be/Y-lFUbEQ1WY](https://youtu.be/Y-lFUbEQ1WY) · **Release:** [v1.4.5](https://github.com/roman-yatsemirskyi/token-scout/releases/tag/v1.4.5) · **License:** Apache-2.0 · **dApp Store–ready:** listing kit in [`docs/dapp-store`](docs/dapp-store)
 
 > **Not financial advice.** Token Scout is an automated heuristic check of public onchain and market data. A good score is not a guarantee — a token can still rug later — and a bad score is not an accusation.
 
